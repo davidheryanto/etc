@@ -98,7 +98,7 @@ if seg:
     branch = f" | 🌿 {seg}"
 
 # Azure tag after model: Claude Code passes its env to this script, so claude-az's vars are visible here
-if os.environ.get('CLAUDE_CODE_USE_FOUNDRY') in ('1', 'true'):
+if os.environ.get('CLAUDE_CODE_USE_FOUNDRY', '').strip().lower() in ('1', 'true', 'yes', 'on'):  # same truthy set as Claude Code
     model += " \033[38;2;80;160;255mAzure\033[39m"  # Azure blue
 
 tokens_k = f"{tokens // 1000}k" if tokens >= 1000 else str(tokens)
