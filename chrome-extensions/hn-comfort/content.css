@@ -8,7 +8,10 @@
    (dark-on-light polarity reads better; Verdana was designed for screen
    legibility). A full dark theme was tried and removed — light read
    better even with the OS in dark mode. Everything below is layout,
-   plus the greige canvas around the column and form-field tinting. */
+   plus the greige canvas around the column and form-field tinting —
+   except the dark-mode block at the end: a softer, warm-charcoal column
+   (Ember) for when the OS is in dark mode, taken up again on 2026-12-02
+   because a lit column in a dark room is the one place light loses. */
 
 /* ---- Readability ------------------------------------------------------- */
 
@@ -521,5 +524,135 @@ tr.hnc-flash > td {
 @media (prefers-reduced-motion: reduce) {
   tr.hnc-flash > td {
     animation: none;
+  }
+}
+
+/* ---- Dark mode: the Ember scheme ---------------------------------------- */
+
+/* When the OS is in dark mode, the column goes dark too, but not black:
+   the reading surface takes the old canvas colour (#2a2622) and the canvas
+   drops a step darker (#151310), so the column still reads as a panel. Light
+   mode is untouched; the light column still wins for daytime reading (see
+   the note at the top), and this only covers the hours when a lit column
+   is the brightest thing in a dark room. Picked from a four-way mockup
+   (Ember / Dusk / Slate / Moss, 2026-12-02).
+
+   Text is warm off-white #e4dccd, 11:1 on the column, not white: at 19:1
+   light-on-dark text glows at the edges. HN's #828282 grey becomes #a09685
+   (5.1:1, a little stronger than HN's own 3.5:1 on beige); the faded
+   read-count becomes #6e665a (2.6:1), keeping "faint but findable".
+
+   news.css sets these colours on single-class or element selectors, and
+   wins ties because content-script CSS loads first. Each override is
+   prefixed with :root, one class's worth of specificity, so it outranks
+   the news.css rule it replaces without !important. */
+@media (prefers-color-scheme: dark) {
+  html, body {
+    background: #151310;
+  }
+  /* bgcolor="#f6f6ef" on the table is a presentational hint: any CSS wins. */
+  #hnmain {
+    background: #2a2622;
+  }
+  #hnmain ::selection {
+    background: #5a4128;
+  }
+
+  /* HN's default grey: body/td text, story subtext, comment headers,
+     domains, the footer links. */
+  :root body, :root td, :root .default, :root .title, :root .subtext,
+  :root .comhead, :root .yclinks {
+    color: #a09685;
+  }
+  :root a:link,
+  :root .c00, :root .c00 a:link {
+    color: #e4dccd;
+  }
+  /* Visited titles fade to the grey, as HN's do; subtext and header links
+     are grey whether visited or not. */
+  :root a:visited,
+  :root .subtext a:link, :root .subtext a:visited,
+  :root .comhead a:link, :root .comhead a:visited,
+  :root .hnmore a:link {
+    color: #a09685;
+  }
+
+  /* Downvoted comments: HN fades them toward the beige in nine steps
+     (#5a5a5a lightest-penalty to #dddddd). Here they fade toward the dark
+     column instead, in the same order, so a heavily downvoted comment
+     still sinks rather than glowing brighter than the rest. */
+  :root .c5a, :root .c5a a:link, :root .c5a a:visited { color: #c4bbab; }
+  :root .c73, :root .c73 a:link, :root .c73 a:visited { color: #b0a796; }
+  :root .c82, :root .c82 a:link, :root .c82 a:visited { color: #9c9383; }
+  :root .c88, :root .c88 a:link, :root .c88 a:visited { color: #948b7c; }
+  :root .c9c, :root .c9c a:link, :root .c9c a:visited { color: #837a6d; }
+  :root .cae, :root .cae a:link, :root .cae a:visited { color: #736b5f; }
+  :root .cbe, :root .cbe a:link, :root .cbe a:visited { color: #655e53; }
+  :root .cce, :root .cce a:link, :root .cce a:visited { color: #59534a; }
+  :root .cdd, :root .cdd a:link, :root .cdd a:visited { color: #4e4943; }
+
+  /* The read-comments fade and the consumed-title fade, re-pointed at the
+     dark greys (same selectors as their light rules above, plus :root). */
+  :root td.subtext span.subline > a[href^="item?"]:last-child:visited {
+    color: #6e665a;
+  }
+  :root tr.athing.hnc-consumed .titleline > a {
+    color: #a09685;
+  }
+
+  /* The bar: neon #ff6600 becomes the brightest thing on a dark page, so
+     it takes a step down: #e96006, 40% of the way from neon to #c9560f.
+     Contrast, not glare, sets the floor: the thin 8pt nav is black on the
+     bar, and darkening the orange pulls its luminance toward the text.
+     #c9560f (4.8:1, v1.18.0) visibly blurred the nav; #e96006 holds 6.1:1
+     against neon's 7.2:1 (picked on a neon-to-darkened slider mockup,
+     2026-12-02). The nav text stays black: :root a:link above would
+     otherwise turn it off-white. topsel (the highlighted current section,
+     e.g. "threads") stays HN's white. */
+  td[bgcolor="#ff6600"] {
+    background: #e96006;
+  }
+  :root .pagetop a:link, :root .pagetop a:visited {
+    color: #000;
+  }
+  :root .pagetop .topsel a:link, :root .pagetop .topsel a:visited {
+    color: #fff;
+  }
+  /* The logo SVG has neon #f60 baked in, so on the softened bar it would
+     show up as a bright square again, the box the un-boxing rule removed.
+     Dim it by the same step the bar took: brightness(0.914) lands the
+     square on rgb(233,93,0) against the bar's rgb(233,96,6), too close to
+     see, and leaves the Y at #e9e9e9, near enough white. (This only
+     works because the bar is a blend toward a darker neon; a hue shift
+     like #d9783c can't be reached by a filter on the neon square.) A recoloured copy of the SVG is not an option: HN's CSP
+     (img-src 'self') blocks data: URLs, and content: url() on the img
+     only computes, it never paints. */
+  img[src="y18.svg"] {
+    filter: brightness(0.914);
+  }
+
+  /* Fields and buttons, tinted into the dark column (the light rules
+     above set the same properties; equal specificity, later wins). */
+  input, textarea, select {
+    background: #221f1b;
+    border-color: #4a443c;
+    color: #e4dccd;
+  }
+  :root input[readonly] {
+    background: #2a2622;
+    color: #a09685;
+  }
+  input[type="submit"], button {
+    background: #38322b;
+    border-color: #574f44;
+    color: #e4dccd;
+  }
+
+  /* The jump flash: a pale peach wash would flare on a dark column; use a
+     dim ember instead. Redefining the keyframes here replaces the light
+     ones while dark mode applies. */
+  @keyframes hnc-flash {
+    from { background: #5c3b1f; }
+    to   { background: transparent; }
   }
 }

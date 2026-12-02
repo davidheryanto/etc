@@ -71,11 +71,16 @@ reading setup — and fixes only layout:
   labels ellipsize; only under ~860px does the right stack drop to a
   bottom-right corner chip and the left one go away.
 
-The *reading surface* stays light on purpose: a dark theme (dark reading
-surface) was tried and removed — light-background reading proved better even
-in OS dark mode (positive polarity — pupils constrict, focus sharpens). The
-dark canvas around the column is the complement of that, not a contradiction:
-light column, dark margins.
+The *reading surface* stays light by default: light-background reading reads
+sharpest (positive polarity — pupils constrict, focus sharpens), and an early
+pure dark theme was removed for that reason. The dark canvas around the
+column is the complement of that, not a contradiction: light column, dark
+margins.
+
+With the OS in dark mode the column goes dark too, but not black: a warm
+charcoal (`#2a2622`) with warm off-white text held at 11:1 rather than the
+19:1 of black on beige, a darker canvas around it, and a softened orange bar
+so the header isn't the brightest thing on the page.
 
 ## Install
 

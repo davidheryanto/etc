@@ -17,7 +17,8 @@ The beige reading area, HN's `#hnmain` capped at 500px.
 _Avoid_: card (`chrome://extensions` has a card too), page, main table.
 
 **Canvas**:
-The warm near-black (`#2a2622`) surface the column sits on.
+The warm near-black (`#2a2622`) surface the column sits on; a step darker
+(`#151310`) in dark mode.
 _Avoid_: background, dark theme.
 
 **Margin**:
@@ -26,7 +27,8 @@ margin nav.
 
 **Reading surface**:
 The light beige inside the column, where the text is. Stays light on
-purpose; the canvas is its complement, not its opposite.
+purpose; the canvas is its complement, not its opposite. In OS dark mode
+it turns warm charcoal (`#2a2622`), still lighter than the canvas.
 
 **Margin nav** (`.hnc-nav`):
 The fixed stack of ghost buttons beside the column on an item page — the
