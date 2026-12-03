@@ -23,3 +23,14 @@ Host 1.2.3.4
 # For command that requires tty like htop use -t to force tty allocation
 # https://explainshell.com/explain?cmd=ssh%20-t
 ssh -t user@host htop
+
+# Prefer post-quantum key exchange on macOS
+# Apple's /etc/ssh/crypto.conf (symlink to /etc/ssh/crypto/apple.conf) has
+# "KexAlgorithms ^ecdh-sha2-nistp256", which puts P-256 ahead of the
+# post-quantum hybrid ML-KEM. Override it per user (no sudo, survives macOS
+# updates) by making this the FIRST line of ~/.ssh/config:
+KexAlgorithms ^mlkem768x25519-sha256,sntrup761x25519-sha512
+
+# Check: the first lists mlkem768x25519-sha256 first, the second shows it negotiated
+ssh -G host | grep -i kexalgorithms
+ssh -v user@host exit 2>&1 | grep "kex: algorithm"
