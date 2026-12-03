@@ -25,6 +25,8 @@ Host 1.2.3.4
 ssh -t user@host htop
 
 # Prefer post-quantum key exchange on macOS
+# Checked 2026-12 on macOS 27.2.1, OpenSSH_10.5p1. Still needed only while
+# this prints the P-256 line: grep -i kex /etc/ssh/crypto/apple.conf
 # Apple's /etc/ssh/crypto.conf (symlink to /etc/ssh/crypto/apple.conf) has
 # "KexAlgorithms ^ecdh-sha2-nistp256", which puts P-256 ahead of the
 # post-quantum hybrid ML-KEM. Override it per user (no sudo, survives macOS
