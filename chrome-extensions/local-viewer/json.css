@@ -426,3 +426,25 @@ body:has(.jsn) {
 		display: none;
 	}
 }
+
+/* Dark (theme.css, "Graphite"). Additive, as there: the rules above are the
+   light theme and stand alone where light-dark() is unknown. The find
+   yellow becomes a dark amber the light text still reads on (7:1, and
+   4.9:1 on the current match). */
+@supports (color: light-dark(#000, #fff)) {
+	.jsn mark.m {
+		background: light-dark(#faf0cc, #5c4a0e);
+	}
+
+	.jsn .row.hit mark.m {
+		background: light-dark(#f6e3a1, #7a6100);
+	}
+
+	.jsn .val.str {
+		color: light-dark(#067a6e, #5fd3c4);
+	}
+
+	.jsn .val.num {
+		color: light-dark(#c2410c, #ffa657);
+	}
+}

@@ -28,9 +28,9 @@ The Sublime Text side-bar command **Open in Browser**, defined in
 
 ## Markdown
 
-Markdown files use the light-only **Canvas** theme, modelled on Apple's
+Markdown files use the **Canvas** theme, modelled on Apple's
 Machine Learning Research articles: 17-pixel sans-serif text on white in a
-720-pixel column. The text font is SF Pro on macOS and the bundled Inter
+720-pixel column, or light text on dark gray in [dark mode](#light-and-dark). The text font is SF Pro on macOS and the bundled Inter
 elsewhere; see [Fonts](#fonts). Links are blue, with no underline until you
 hover over them.
 Documents with at least three headings get an **On this page** navigation rail. The rail tracks the current
@@ -295,7 +295,27 @@ is opened. An invalid line becomes an error row without preventing other lines
 from loading. Blank lines are ignored. Copying a record or range preserves the
 original JSON Lines format.
 
-The data viewer has no filter-only mode or dark theme.
+The data viewer has no filter-only mode.
+
+## Light and dark
+
+Markdown, notebooks and the data viewer follow the system's light or dark
+setting. The dark scheme, Graphite, is dark gray and not black: a `#1d1d1f`
+page with code, tables and figures on a slightly lighter gray, and GitHub's
+dark syntax colours.
+
+The button in the top right corner of the window overrides the system
+setting. It opens a menu of System, Light and Dark, and its icon shows the
+one in force. The choice is saved, applies to every file the
+extension renders, and reaches the tabs already open. Diagrams are redrawn in
+the new scheme.
+
+Three things stay light: email drafts, a printed page, and a file from the
+[HTML exporter](#export-to-html), which is light on any machine that opens
+it. An image with a transparent background keeps its own colours, so dark
+line art on a transparent background is hard to see in dark mode.
+
+Dark mode needs Chrome 123 or later.
 
 ## Email drafts
 
@@ -424,7 +444,8 @@ background-worker behavior, and live updates.
 | `json.js` | Builds the JSON tree, search, summaries, copy actions, and refresh state. |
 | `json.css` | JSON and JSON Lines styles. |
 | `email.css` | Email preview styles. |
-| `theme.css` | Main theme, navigation rail, and wide-content layout. |
+| `theme.css` | Main theme, light and dark, navigation rail, and wide-content layout. |
+| `theme.js` | Applies the saved light or dark choice before the page renders, and tells the other scripts when it changes. |
 | `markdown-it.min.js` | Vendored markdown-it 15.0.1. |
 | `highlight.min.js` | Vendored highlight.js 11.11.1 common build. |
 | `mermaid.min.js` | Vendored Mermaid 12.2.0. Not a content script: added only to a page with a diagram. |
@@ -459,7 +480,8 @@ marks. The symbols file's character list is repeated in `content.js` and
 The extension is designed to open files that may not be trusted.
 
 - It runs only on supported local `file://` URLs, not on web pages.
-- It does not use storage or send file contents over the network.
+- It does not send file contents over the network. The only thing it stores is
+  the light or dark choice.
 - Remote images in local Markdown are changed to links before the page loads,
   or to their alt text when already inside a link, so opening a file cannot
   load a tracking image. The image viewer shows only

@@ -38,7 +38,11 @@ const TYPES = { ".js": "text/javascript", ".css": "text/css", ".html": "text/htm
 // render and returns what to assert on. `sendMessage` answers content.js's
 // messages to worker.js, whose types are recorded in `messages`; by default
 // every one gets null, which a read takes as "file unchanged".
-const page = ({ source, path, scripts, css, probe, sendMessage = "() => Promise.resolve(null)" }) => `<!doctype html>
+// `theme` is <html data-theme>: light unless a case says otherwise, so no
+// colour here depends on the OS setting of the machine running it; null
+// leaves it to theme.js, which reads `stored` as chrome.storage.local.
+const page = ({ source, path, scripts, css, probe, sendMessage = "() => Promise.resolve(null)", theme = "light", stored = {} }) => `<!doctype html>
+<html${theme ? ` data-theme="${theme}"` : ""}>
 <meta charset="utf-8">
 ${css.map((f) => `<link rel="stylesheet" href="/${f}">`).join("\n")}
 <pre>${source.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</pre>
@@ -46,6 +50,16 @@ ${css.map((f) => `<link rel="stylesheet" href="/${f}">`).join("\n")}
 history.replaceState(null, "", ${JSON.stringify(path)});
 window.__out = { errors: [], messages: [] };
 window.chrome = { runtime: { getURL: (p) => "/" + p, sendMessage: (m) => (window.__out.messages.push(m && m.type), (${sendMessage})(m)) } };
+window.__store = ${JSON.stringify(stored)};
+window.__storeListeners = [];
+window.chrome.storage = {
+	local: {
+		get: async (key) => ({ [key]: window.__store[key] }),
+		set: async (items) => { Object.assign(window.__store, items); },
+		remove: async (key) => { delete window.__store[key]; },
+	},
+	onChanged: { addListener: (f) => window.__storeListeners.push(f) },
+};
 window.addEventListener("error", (e) => window.__out.errors.push(String(e.message)));
 window.__clip = [];
 Object.defineProperty(navigator, "clipboard", {
@@ -2024,6 +2038,118 @@ const cases = {
 	// script here because the stub stands in for worker.js, which injects it;
 	// the real injection, and that a page without a diagram never gets the
 	// bundle, are in e2e.mjs. The `markdown` case checks the page never asks.
+	// The dark scheme and the menu that picks it. theme.js reads the stored
+	// choice, theme.css answers to <html data-theme>, and content.js's button
+	// opens a menu of system, light and dark. Colours are the computed ones.
+	theme: {
+		...MD,
+		scripts: ["theme.js", ...MD.scripts],
+		path: "/theme.md",
+		source: "# Theme\n\nText with a [link](https://example.com).\n\n```js\nconst a = 1; // note\n```\n",
+		theme: null,
+		stored: { theme: "dark" },
+		probe: `async () => {
+			const tick = () => new Promise((r) => setTimeout(r, 50));
+			await tick();
+			const root = document.documentElement;
+			const button = () => document.querySelector("button.theme-toggle");
+			const menu = () => document.querySelector(".theme-menu");
+			const pick = async (choice) => {
+				button().click(); await tick();
+				const open = !menu().hidden && button().getAttribute("aria-expanded") === "true";
+				menu().querySelector('[data-choice="' + choice + '"]').click(); await tick();
+				return open && menu().hidden;
+			};
+			const look = () => ({
+				attr: root.dataset.theme || null,
+				scheme: getComputedStyle(root).colorScheme,
+				page: getComputedStyle(document.body).backgroundColor,
+				text: getComputedStyle(document.body).color,
+				canvas: getComputedStyle(document.querySelector(".codeblock pre")).backgroundColor,
+				keyword: getComputedStyle(document.querySelector(".hljs-keyword")).color,
+				link: getComputedStyle(document.querySelector("main a[href^=http]")).color,
+				label: button() && button().getAttribute("aria-label"),
+				checked: [...menu().querySelectorAll('[aria-checked="true"]')].map((i) => i.textContent).join(),
+				stored: window.__store.theme || null,
+			});
+			const out = { buttons: document.querySelectorAll("button.theme-toggle").length, closed: menu().hidden, items: [...menu().children].map((i) => i.textContent), dark: look() };
+			out.opened = [await pick("auto")];
+			out.system = look();
+			out.opened.push(await pick("light"));
+			out.light = look();
+			// Escape and a click elsewhere both shut the menu, choosing nothing.
+			button().click(); await tick();
+			menu().querySelector("button").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await tick();
+			out.escape = menu().hidden;
+			button().click(); await tick();
+			document.querySelector("main").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); await tick();
+			out.outside = menu().hidden && look().attr === "light";
+			// Another tab picked dark: chrome.storage tells this one.
+			for (const f of window.__storeListeners) f({ theme: { newValue: "dark" } }, "local");
+			await tick();
+			out.fromOtherTab = look();
+			// A live refresh rebuilds the body; the button goes back in.
+			window.chrome.runtime.sendMessage = () => Promise.resolve("# Theme\\n\\nEdited.\\n");
+			document.dispatchEvent(new Event("visibilitychange"));
+			for (let i = 0; i < 60 && !document.body.textContent.includes("Edited."); i++) await tick();
+			out.afterRefresh = { edited: document.body.textContent.includes("Edited."), buttons: document.querySelectorAll("button.theme-toggle").length };
+			return out;
+		}`,
+		check: ({ buttons, closed, items, opened, escape, outside, dark, system, light, fromOtherTab, afterRefresh, errors }) => {
+			assert.deepEqual(errors, []);
+			assert.equal(buttons, 1, "one theme button");
+			assert.ok(closed, "its menu starts shut");
+			assert.deepEqual(items, ["System", "Light", "Dark"], "and lists the three choices");
+			assert.deepEqual(opened, [true, true], "the button opens the menu and a choice shuts it");
+			assert.ok(escape, "Escape shuts the menu");
+			assert.ok(outside, "and so does a click elsewhere, changing nothing");
+			assert.deepEqual(
+				dark,
+				{ attr: "dark", scheme: "dark", page: "rgb(29, 29, 31)", text: "rgb(232, 232, 237)", canvas: "rgb(41, 41, 44)", keyword: "rgb(255, 123, 114)", link: "rgb(77, 163, 255)", label: "Theme: dark", checked: "Dark", stored: "dark" },
+				"the stored choice is dark: Graphite",
+			);
+			assert.deepEqual([system.attr, system.scheme, system.label, system.checked, system.stored], [null, "light dark", "Theme: system", "System", null], "System is the OS setting, stored as nothing");
+			assert.deepEqual(
+				light,
+				{ attr: "light", scheme: "light", page: "rgb(255, 255, 255)", text: "rgb(29, 29, 31)", canvas: "rgb(245, 245, 247)", keyword: "rgb(207, 34, 46)", link: "rgb(0, 102, 204)", label: "Theme: light", checked: "Light", stored: "light" },
+				"Light is the theme as it was",
+			);
+			assert.deepEqual([fromOtherTab.attr, fromOtherTab.page, fromOtherTab.label], ["dark", "rgb(29, 29, 31)", "Theme: dark"], "a choice made in another tab is followed");
+			assert.deepEqual(afterRefresh, { edited: true, buttons: 1 }, "the button survives a live refresh");
+		},
+	},
+	// A diagram's colours are written into it, so a change of scheme draws
+	// it again, and back.
+	themeMermaid: {
+		...MD,
+		scripts: ["theme.js", ...MD.scripts.slice(0, -1), "mermaid.min.js", "content.js"],
+		path: "/theme-diagram.md",
+		source: "# Diagram\n\n```mermaid\nflowchart LR\n  A[Start] --> B[End]\n```\n",
+		theme: null,
+		stored: { theme: "light" },
+		sendMessage: `(m) => Promise.resolve(m && m.type === "mermaid" ? !!window.mermaid : null)`,
+		probe: `async () => {
+			const until = async (f) => { for (let i = 0; i < 200 && !f(); i++) await new Promise((r) => setTimeout(r, 25)); return f(); };
+			const svg = () => document.querySelector(".diagram > svg");
+			const fill = () => { const node = svg().querySelector(".node rect, .node polygon, .node path"); return getComputedStyle(node).fill; };
+			await until(svg);
+			const light = { id: svg().id, fill: fill() };
+			window.viewerTheme.set("dark");
+			await until(() => svg() && svg().id !== light.id);
+			const dark = { id: svg().id, fill: fill(), count: document.querySelectorAll(".diagram > svg").length };
+			window.viewerTheme.set("light");
+			await until(() => svg() && svg().id !== dark.id);
+			return { light, dark, back: { id: svg().id, fill: fill() } };
+		}`,
+		check: ({ light, dark, back, errors }) => {
+			assert.deepEqual(errors, []);
+			assert.notEqual(dark.id, light.id, "the diagram is drawn again for the dark scheme");
+			assert.notEqual(dark.fill, light.fill, "in Mermaid's dark colours");
+			assert.equal(dark.count, 1, "in place of the light drawing, not beside it");
+			assert.notEqual(back.id, dark.id, "and again for light");
+			assert.equal(back.fill, light.fill, "in the colours it started with");
+		},
+	},
 	mermaid: {
 		...MD,
 		scripts: [...MD.scripts.slice(0, -1), "mermaid.min.js", "content.js"],
@@ -3138,6 +3264,7 @@ cases.md2htmlMermaid = {
 		const drawings = dom.match(/<svg id="lvMermaid[\s\S]*?<\/svg>/g) || [];
 		assert.ok(drawings.length >= 7 && !drawings.some((svg) => svg.includes("beacon-")), "a diagram's own CSS is kept out of an export too");
 		// Scripts after the bundle ran: the copy pass and the rail's spy.
+		assert.match(dom, /<html lang="en" data-theme="light"/, "an export is pinned light");
 		assert.match(dom, /<button type="button" class="copy"/, "the copy buttons were added");
 		assert.match(dom, /<a [^>]*class="active"/, "the spy lit a rail entry");
 	},

@@ -2,7 +2,7 @@
 	"manifest_version": 3,
 	"name": "Local Viewer",
 	"version": "3.18.1",
-	"description": "Renders local .md, .ipynb, .json and .jsonl files as clean HTML and re-renders them as they change; *.email.md render plain and copy as clean email HTML. Runs only on file:// URLs; no network, no storage.",
+	"description": "Renders local .md, .ipynb, .json and .jsonl files as clean HTML and re-renders them as they change; *.email.md render plain and copy as clean email HTML. Light and dark. Runs only on file:// URLs; no network, and stores nothing but your theme choice.",
 	"homepage_url": "https://github.com/davidheryanto/etc/tree/main/chrome-extensions/local-viewer",
 	"icons": {
 		"16": "icons/16.png",
@@ -11,7 +11,8 @@
 		"128": "icons/128.png"
 	},
 	"permissions": [
-		"scripting"
+		"scripting",
+		"storage"
 	],
 	"host_permissions": [
 		"file:///*"
@@ -20,6 +21,41 @@
 		"service_worker": "worker.js"
 	},
 	"content_scripts": [
+		{
+			"matches": [
+				"file:///*"
+			],
+			"include_globs": [
+				"*.md",
+				"*.md#*",
+				"*.markdown",
+				"*.markdown#*",
+				"*.MD",
+				"*.MD#*",
+				"*.ipynb",
+				"*.ipynb#*",
+				"*.Ipynb",
+				"*.Ipynb#*",
+				"*.IPYNB",
+				"*.IPYNB#*",
+				"*.json",
+				"*.json#*",
+				"*.jsonl",
+				"*.jsonl#*",
+				"*.JSON",
+				"*.JSON#*",
+				"*.JSONL",
+				"*.JSONL#*"
+			],
+			"exclude_globs": [
+				"*.email.md",
+				"*.email.md#*"
+			],
+			"js": [
+				"theme.js"
+			],
+			"run_at": "document_start"
+		},
 		{
 			"matches": [
 				"file:///*"

@@ -387,3 +387,44 @@ body:has(.nb) {
 		overflow: visible;
 	}
 }
+
+/* Dark (theme.css, "Graphite"). Additive, as there: the rules above are the
+   light theme and stand alone where light-dark() is unknown. */
+@supports (color: light-dark(#000, #fff)) {
+	.nb .out-stream {
+		color: light-dark(#4a5f67, #a9bcc4);
+	}
+
+	.nb .ansi-r { color: light-dark(#c0392b, #ff7b72); }
+	.nb .ansi-g { color: light-dark(#067a6e, #5fd3c4); }
+	.nb .ansi-y { color: light-dark(#b7791f, #e3b341); }
+	.nb .ansi-m { color: light-dark(#8e44ad, #d2a8ff); }
+	.nb .ansi-c { color: light-dark(#0e7490, #56d4dd); }
+
+	.nb .out-html th,
+	.nb .out-html td,
+	.nb .md th,
+	.nb .md td {
+		border-bottom-color: light-dark(#e4e1db, #38383b);
+	}
+
+	.nb .out-html thead th,
+	.nb .md thead th {
+		color: light-dark(#3f4b52, #c3ccd1);
+	}
+
+	.nb .out-html tbody th,
+	.nb .md tbody th {
+		color: light-dark(#6b7a80, #9aa7ad);
+	}
+
+	.nb .codeblock pre::-webkit-scrollbar-thumb,
+	.nb .out-html::-webkit-scrollbar-thumb {
+		background-color: light-dark(#c9c4bb, #55555a);
+	}
+
+	.nb .codeblock pre::-webkit-scrollbar-thumb:hover,
+	.nb .out-html::-webkit-scrollbar-thumb:hover {
+		background-color: light-dark(#b0aaa1, #6a6a70);
+	}
+}

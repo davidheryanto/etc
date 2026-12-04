@@ -5,7 +5,8 @@
    break out evenly on both sides of the text. Geist Mono code. Replaced
    "Oat" (Merriweather on warm paper) in 3.5.0; see the commit for the
    prototype round that chose it.
-   Light mode only for now. Swap this file to retheme.
+   Light is the base; the dark scheme, "Graphite", is layered on at the
+   end of the syntax colours below. Swap this file to retheme.
    No @font-face here: relative url() in content-script CSS resolves
    against the page, not the extension, so content.js injects the font
    rules with chrome.runtime.getURL(). */
@@ -1204,6 +1205,225 @@ dialog.viewer .arrow.next::after {
 .hljs-deletion {
 	color: #82071e;
 	background-color: #ffebe9;
+}
+
+/* Dark: "Graphite", Apple's dark greys — a #1d1d1f page, not black, with
+   the canvases one step lighter. Chosen from a four-scheme prototype over a
+   warm charcoal, a blue slate and a page with its code sunk darker.
+   Additive on purpose: every declaration above stands as the light theme,
+   and a browser without light-dark() (before 2024 — an export may open in
+   one) skips this block whole and stays light, where a variable rewritten
+   in place would have gone invalid. Inside it each colour is restated as
+   light-dark(light, dark), so one switch, color-scheme, picks the side:
+   the OS setting by default, or the reader's choice, which content.js
+   writes to <html data-theme>. Form controls and scrollbars follow the
+   same switch. Syntax colours are GitHub's dark set; each is 4.9:1 or more
+   on the #29292c canvas. */
+@supports (color: light-dark(#000, #fff)) {
+	:root {
+		color-scheme: light dark;
+		/* <body> is a container (above), so its background does not
+		   spread to the window as a plain body's does. Unseen in light,
+		   where the window is white anyway; in dark a short page ended
+		   on Chrome's own near-black. */
+		background: var(--plane);
+		--plane: light-dark(#fff, #1d1d1f);
+		--canvas: light-dark(#f5f5f7, #29292c);
+		--surface-2: light-dark(#ebebef, #36363a);
+		--text-primary: light-dark(#1d1d1f, #e8e8ed);
+		--heading: light-dark(#1d1d1f, #e8e8ed);
+		--ink: light-dark(#1d1d1f, #e8e8ed);
+		--text-secondary: light-dark(#6e6e73, #a1a1a6);
+		--muted: light-dark(#737373, #98989d);
+		--rule: light-dark(#d2d2d7, #424245);
+		--accent: light-dark(#e51600, #ff6961);
+		--link: light-dark(#0066cc, #4da3ff);
+	}
+
+	:root[data-theme="light"] {
+		color-scheme: light;
+	}
+
+	:root[data-theme="dark"] {
+		color-scheme: dark;
+	}
+
+	/* Paper is white whatever the screen was. Both selectors, so the
+	   reader's choice above does not outrank it. */
+	@media print {
+		:root,
+		:root[data-theme] {
+			color-scheme: light;
+		}
+
+		/* A diagram drawn for the dark canvas has its colours written
+		   into it (mermaid.js), light lines and labels that white paper
+		   would lose, and printing cannot wait for a redraw. Inverted,
+		   with the hues turned back, it is dark on light again. */
+		.diagram > svg[data-scheme="dark"] {
+			filter: invert(1) hue-rotate(180deg);
+		}
+	}
+
+	dialog.viewer::backdrop {
+		background: light-dark(rgb(245 245 247 / 0.94), rgb(41 41 44 / 0.94));
+	}
+
+	.hljs-keyword,
+	.hljs-doctag,
+	.hljs-type,
+	.hljs-template-tag,
+	.hljs-template-variable {
+		color: light-dark(#cf222e, #ff7b72);
+	}
+
+	.hljs-string,
+	.hljs-char,
+	.hljs-regexp {
+		color: light-dark(#0a3069, #a5d6ff);
+	}
+
+	.hljs-number,
+	.hljs-literal,
+	.hljs-literal .hljs-keyword,
+	.hljs-attr,
+	.hljs-attribute,
+	.hljs-property,
+	.hljs-operator,
+	.hljs-symbol,
+	.hljs-meta,
+	.hljs-name,
+	.hljs-selector-tag,
+	.hljs-selector-id,
+	.hljs-selector-class,
+	.hljs-selector-attr,
+	.hljs-selector-pseudo,
+	.hljs-section {
+		color: light-dark(#0550ae, #79c0ff);
+	}
+
+	.hljs-title,
+	.hljs-built_in {
+		color: light-dark(#6639ba, #d2a8ff);
+	}
+
+	.hljs-title.class_,
+	.hljs-variable {
+		color: light-dark(#953800, #ffa657);
+	}
+
+	.hljs-comment,
+	.hljs-quote {
+		color: light-dark(#59636e, #9198a1);
+	}
+
+	.hljs-bullet {
+		color: light-dark(#3b2300, #f2cc60);
+	}
+
+	.hljs-addition {
+		color: light-dark(#116329, #aff5b4);
+		background-color: light-dark(#dafbe1, #033a16);
+	}
+
+	.hljs-deletion {
+		color: light-dark(#82071e, #ffdcd7);
+		background-color: light-dark(#ffebe9, #67060c);
+	}
+}
+
+/* The scheme picker (content.js): a button that shows the choice in force
+   and a menu of the three, system, light and dark. In the window's corner,
+   above the 48px line the page starts on, so the button covers no text at
+   any width; quiet until pointed at, like the copy buttons. Only built
+   where the block above applies. */
+.theme-picker {
+	position: fixed;
+	top: 10px;
+	right: 12px;
+	z-index: 3;
+}
+
+.theme-toggle {
+	display: grid;
+	place-items: center;
+	width: 32px;
+	height: 32px;
+	padding: 0;
+	appearance: none;
+	border: 0;
+	border-radius: 8px;
+	background: none;
+	color: var(--text-secondary);
+	cursor: pointer;
+	opacity: 0.6;
+	transition: opacity 0.15s, background-color 0.15s;
+}
+
+.theme-toggle:hover,
+.theme-toggle:focus-visible,
+.theme-toggle[aria-expanded="true"] {
+	background: var(--surface-2);
+	color: var(--ink);
+	opacity: 1;
+}
+
+.theme-menu {
+	position: absolute;
+	top: 38px;
+	right: 0;
+	min-width: 132px;
+	padding: 4px;
+	border: 1px solid var(--rule);
+	border-radius: 10px;
+	background: var(--plane);
+	box-shadow: 0 8px 24px rgb(0 0 0 / 0.16);
+}
+
+.theme-menu button {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	width: 100%;
+	padding: 7px 10px;
+	appearance: none;
+	border: 0;
+	border-radius: 6px;
+	background: none;
+	color: var(--text-secondary);
+	font: 400 14px/1.2 var(--sans);
+	letter-spacing: var(--track);
+	text-align: left;
+	cursor: pointer;
+}
+
+.theme-menu button:hover,
+.theme-menu button:focus-visible {
+	background: var(--canvas);
+	color: var(--ink);
+	outline: 0;
+}
+
+.theme-menu button[aria-checked="true"] {
+	color: var(--ink);
+	font-weight: 600;
+}
+
+/* The tick on the choice in force. */
+.theme-menu button[aria-checked="true"]::after {
+	content: "";
+	width: 9px;
+	height: 5px;
+	margin: 0 2px 3px auto;
+	border-left: 1.5px solid currentColor;
+	border-bottom: 1.5px solid currentColor;
+	transform: rotate(-45deg);
+}
+
+@media print {
+	.theme-picker {
+		display: none;
+	}
 }
 
 /* Table of contents — fixed left rail, built by content.js when the page

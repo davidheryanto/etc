@@ -862,8 +862,11 @@ ${hydrateScript}		const add = (host, cls, label, title) => {
 ${wrapScript}${diagramScript}${viewerScript}})();
 </script>`;
 
+// data-theme="light": an export is light wherever it is opened. theme.css
+// would otherwise follow the reader's OS, with no button here to change it
+// and diagrams drawn for the light canvas.
 const page = `<!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">

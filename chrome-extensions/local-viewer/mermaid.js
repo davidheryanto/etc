@@ -41,22 +41,30 @@
 		"themeCSS", "themeVariables", "fontFamily", "altFontFamily", "htmlLabels",
 	];
 
-	let ready = null; // Mermaid, initialised, once a page has asked for it
+	let ready = null; // Mermaid, loaded, once a page has asked for it
+	let themed = null; // the scheme Mermaid is configured for: false light, true dark
 	let box = null; // where Mermaid lays a diagram out
 	let queue = Promise.resolve(); // one render at a time
 	let next = 0;
 	// Each finished drawing, by fence, carried across live refreshes so an
 	// unchanged diagram comes back in the same task as the page around it.
-	// The key is the source and which occurrence of that source it is, as
-	// content.js keys its toggles: two identical diagrams get a drawing each,
-	// with ids of their own.
+	// The key is the scheme it was drawn for, the source, and which
+	// occurrence of that source it is, as content.js keys its toggles: two
+	// identical diagrams get a drawing each, with ids of their own.
 	let drawn = new Map();
 	// What each fence of the last page showed, by position: an edited
 	// diagram keeps its previous drawing until the new one is done, so the
 	// page does not drop to the code and back on every save.
 	let shown = [];
 
-	const setup = (mermaid) => {
+	// Whether the page is dark (theme.js). A drawing's colours are written
+	// into it, so it is drawn for one scheme: Mermaid's own dark theme on the
+	// dark canvas. An export has no theme.js and is light.
+	const isDark = () => !!(window.viewerTheme && window.viewerTheme.dark());
+
+	// Again whenever the scheme has changed since the last drawing.
+	const configure = (mermaid, dark) => {
+		themed = dark;
 		// The page's own stack, so a label is measured and set in the face
 		// around it. Sequence diagrams take their faces from keys of their
 		// own and would otherwise use Mermaid's.
@@ -68,13 +76,12 @@
 			// with Mermaid's message, instead of a drawing of the error.
 			suppressErrorRendering: true,
 			htmlLabels: false,
-			theme: "default",
+			theme: dark ? "dark" : "default",
 			fontFamily: sans,
 			themeVariables: { fontFamily: sans },
 			sequence: { actorFontFamily: sans, noteFontFamily: sans, messageFontFamily: sans },
 			secure: SECURE,
 		});
-		return mermaid;
 	};
 
 	// In <body>, because that is where a flowchart looks for its drawing
@@ -134,7 +141,7 @@
 	// The drawing, Mermaid's message, or null when a live refresh replaced
 	// the body, box and all, mid-render: what came of that is not kept, and
 	// the new page has asked for the fence itself.
-	const draw = async (mermaid, source, width) => {
+	const draw = async (mermaid, source, width, dark) => {
 		// A capital letter, so no heading's id (always lower case) can be one.
 		const id = "lvMermaid" + ++next;
 		const sans = getComputedStyle(document.documentElement).getPropertyValue("--sans").trim();
@@ -145,6 +152,7 @@
 		layoutBox().style.width = width + "px";
 		let result;
 		try {
+			if (themed !== dark) configure(mermaid, dark);
 			const far = farFile((await mermaid.mermaidAPI.getDiagramFromText(source)).db);
 			if (far) return { error: `not drawn, as it would load ${far}, a file on another computer` };
 			const { svg } = await mermaid.render(id, source, box);
@@ -152,7 +160,7 @@
 			// every diagram, and nothing refers to them by id (checked on
 			// 12.2.0): prefixed like the rest, they cannot repeat or collide
 			// with a heading. Ids that hold the diagram's already are unique.
-			result = { svg: svg.replace(/\sid="([^"]*)"/g, (all, name) => (name.includes(id) ? all : ` id="${id}-${name}"`)) };
+			result = { svg: svg.replace(/\sid="([^"]*)"/g, (all, name) => (name.includes(id) ? all : ` id="${id}-${name}"`)), dark };
 		} catch (error) {
 			result = { error: String((error && error.message) || error) };
 		}
@@ -188,6 +196,8 @@
 			// breakout) would never grow for a diagram. Swapped, the drawing
 			// asks for its own width and still shrinks with the panel.
 			const svg = template.content.firstElementChild;
+			// For paper, which is white whatever the screen was (theme.css).
+			if (svg && result.dark) svg.dataset.scheme = "dark";
 			if (svg && svg.localName === "svg" && svg.style.maxWidth.endsWith("px")) {
 				svg.style.width = svg.style.maxWidth;
 				svg.style.maxWidth = "100%";
@@ -207,11 +217,15 @@
 		const seen = new Map();
 		const now = [];
 		const jobs = [];
+		// content.js calls this again on the same page when the scheme
+		// changes: no drawing matches the new key, so each fence keeps the
+		// one it shows until its replacement is done, as an edited one does.
+		const dark = isDark();
 		codes.forEach((code, i) => {
 			const source = code.textContent;
 			const nth = seen.get(source) || 0;
 			seen.set(source, nth + 1);
-			const key = `${nth}\n${source}`;
+			const key = `${dark ? "dark" : "light"}\n${nth}\n${source}`;
 			const done = drawn.get(key);
 			if (done) {
 				keep.set(key, done);
@@ -233,7 +247,7 @@
 				// A newer render has replaced this page; it asks for its own.
 				if (!job.code.isConnected) return;
 				// A load that failed is asked for again by the next refresh.
-				if (!ready) ready = load().then(setup, (error) => ((ready = null), Promise.reject(error)));
+				if (!ready) ready = load().catch((error) => ((ready = null), Promise.reject(error)));
 				const mermaid = await ready;
 				if (!job.code.isConnected) return;
 				// The panel's width, which a diagram that sizes itself to its
@@ -246,7 +260,7 @@
 				const width = panel.clientWidth || main.clientWidth;
 				// An earlier page, saved a moment before this one, may have
 				// drawn the same fence while this waited its turn.
-				const result = drawn.get(job.key) || (await draw(mermaid, job.source, width));
+				const result = drawn.get(job.key) || (await draw(mermaid, job.source, width, dark));
 				if (!result) return;
 				drawn.set(job.key, result);
 				if (!job.code.isConnected) return;

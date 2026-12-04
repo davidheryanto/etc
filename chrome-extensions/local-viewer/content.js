@@ -952,6 +952,8 @@
 	// query does not snap closed on every save of the file around it.
 	// All of this runs in one task, so nothing paints in between: no flash.
 	let teardown = null;
+	// Draws the page's diagrams again, for a scheme that changed under them.
+	let redraw = null;
 	const mount = (source) => {
 		const wasAtBottom = teardown !== null && atBottom();
 		// Not read on first paint: the page is still Chrome's raw <pre>, and
@@ -1011,12 +1013,13 @@
 		// the page above them; at the bottom, it is re-pinned like an image.
 		// Markdown and notebooks only; the manifest loads it for no other mode.
 		if (window.mermaidDiagrams) {
-			window.mermaidDiagrams(main, {
-				load: loadMermaid,
-				drawn: () => {
-					if (wasAtBottom) toBottom();
-				},
+			const diagrams = (drawn) => window.mermaidDiagrams(main, { load: loadMermaid, drawn });
+			diagrams(() => {
+				if (wasAtBottom) toBottom();
 			});
+			// No re-pin for a redraw: a drawing changes its colours, not its
+			// size, and the reader may have scrolled up since this render.
+			redraw = () => diagrams();
 		}
 		if (wasAtBottom) {
 			toBottom();
@@ -1032,6 +1035,8 @@
 
 		const toc = EMAIL ? null : buildToc(main, signal);
 		if (toc) document.body.appendChild(toc);
+		// Outside <main>, so replaceChildren above took it; back it goes.
+		if (themeButton) document.body.appendChild(themeButton);
 		if (NOTEBOOK) pinHeaders(main, signal);
 		// Click a shrunken image to see it at its own size (image-viewer.js).
 		// Once <main> is attached: whether an image is shrunken is a layout
@@ -1397,6 +1402,100 @@
 			copyAllButton.title = "Copy all";
 		}, 1200);
 	};
+
+	// Light, dark or the OS setting (theme.js, which the manifest loads for
+	// every mode but an email draft). One quiet button in the window's top
+	// right corner, showing the choice in force, opens a menu of the three.
+	// A menu, not a button that steps through them: stepping from dark to
+	// "system" on a dark OS changed nothing a reader could see, and the
+	// options were only found by clicking through them. Built once and kept
+	// across renders.
+	const THEMES = {
+		auto: {
+			label: "System",
+			icon: '<circle cx="8" cy="8" r="5.25"/><path d="M8 2.75a5.25 5.25 0 0 1 0 10.5z" fill="currentColor"/>',
+		},
+		light: {
+			label: "Light",
+			icon: '<circle cx="8" cy="8" r="2.75"/><path d="M8 1.5v1.25M8 13.25v1.25M1.5 8h1.25M13.25 8h1.25M3.4 3.4l.9.9M11.7 11.7l.9.9M3.4 12.6l.9-.9M11.7 4.3l.9-.9"/>',
+		},
+		dark: {
+			label: "Dark",
+			icon: '<path d="M13.25 9.6A5.6 5.6 0 0 1 6.4 2.75a5.6 5.6 0 1 0 6.85 6.85z"/>',
+		},
+	};
+	const theme = window.viewerTheme;
+	const themeButton = theme && theme.supported ? document.createElement("div") : null;
+	if (themeButton) {
+		const icon = (choice) =>
+			'<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" ' +
+			`stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${THEMES[choice].icon}</svg>`;
+		themeButton.className = "theme-picker";
+		const toggle = document.createElement("button");
+		toggle.type = "button";
+		toggle.className = "theme-toggle";
+		toggle.title = "Theme";
+		toggle.setAttribute("aria-haspopup", "menu");
+		const menu = document.createElement("div");
+		menu.className = "theme-menu";
+		menu.setAttribute("role", "menu");
+		menu.setAttribute("aria-label", "Theme");
+		menu.hidden = true;
+		const items = Object.keys(THEMES).map((choice) => {
+			const item = document.createElement("button");
+			item.type = "button";
+			item.setAttribute("role", "menuitemradio");
+			item.dataset.choice = choice;
+			item.innerHTML = icon(choice) + `<span>${THEMES[choice].label}</span>`;
+			menu.appendChild(item);
+			return item;
+		});
+		themeButton.append(toggle, menu);
+		const paint = () => {
+			const choice = theme.choice();
+			toggle.setAttribute("aria-label", "Theme: " + THEMES[choice].label.toLowerCase());
+			toggle.innerHTML = icon(choice);
+			for (const item of items) item.setAttribute("aria-checked", String(item.dataset.choice === choice));
+		};
+		const open = (show, focus) => {
+			menu.hidden = !show;
+			toggle.setAttribute("aria-expanded", String(show));
+			if (show) items.find((item) => item.getAttribute("aria-checked") === "true").focus();
+			else if (focus) toggle.focus();
+		};
+		toggle.addEventListener("click", () => open(menu.hidden));
+		menu.addEventListener("click", (event) => {
+			const item = event.target.closest("[data-choice]");
+			if (!item) return;
+			theme.set(item.dataset.choice);
+			open(false, true);
+		});
+		themeButton.addEventListener("keydown", (event) => {
+			if (menu.hidden) return;
+			if (event.key === "Escape") {
+				event.stopPropagation();
+				open(false, true);
+			} else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+				event.preventDefault();
+				const at = items.indexOf(document.activeElement);
+				items[(at + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length].focus();
+			}
+		});
+		// A click or a focus anywhere else shuts it.
+		document.addEventListener("pointerdown", (event) => {
+			if (!menu.hidden && !themeButton.contains(event.target)) open(false);
+		});
+		themeButton.addEventListener("focusout", (event) => {
+			if (!menu.hidden && event.relatedTarget && !themeButton.contains(event.relatedTarget)) open(false);
+		});
+		// Also when another tab changed it, or the OS did under "system".
+		theme.onChange(() => {
+			paint();
+			if (redraw) redraw();
+		});
+		paint();
+		open(false);
+	}
 
 	mount(initial);
 
