@@ -2045,7 +2045,7 @@ const cases = {
 		...MD,
 		scripts: ["theme.js", ...MD.scripts],
 		path: "/theme.md",
-		source: "# Theme\n\nText with a [link](https://example.com).\n\n```js\nconst a = 1; // note\n```\n",
+		source: "# Theme\n\n**Bold.** Text with a [link](https://example.com) and a [**bold link**](https://example.com/b).\n\n```js\nconst a = 1; // note\n```\n",
 		theme: null,
 		stored: { theme: "dark" },
 		probe: `async () => {
@@ -2065,6 +2065,9 @@ const cases = {
 				scheme: getComputedStyle(root).colorScheme,
 				page: getComputedStyle(document.body).backgroundColor,
 				text: getComputedStyle(document.body).color,
+				bold: getComputedStyle(document.querySelector("main p > strong")).color,
+				boldLink: getComputedStyle(document.querySelector("main a strong")).color,
+				smoothing: getComputedStyle(root).webkitFontSmoothing,
 				canvas: getComputedStyle(document.querySelector(".codeblock pre")).backgroundColor,
 				keyword: getComputedStyle(document.querySelector(".hljs-keyword")).color,
 				link: getComputedStyle(document.querySelector("main a[href^=http]")).color,
@@ -2105,13 +2108,13 @@ const cases = {
 			assert.ok(outside, "and so does a click elsewhere, changing nothing");
 			assert.deepEqual(
 				dark,
-				{ attr: "dark", scheme: "dark", page: "rgb(29, 29, 31)", text: "rgb(232, 232, 237)", canvas: "rgb(41, 41, 44)", keyword: "rgb(255, 123, 114)", link: "rgb(77, 163, 255)", label: "Theme: dark", checked: "Dark", stored: "dark" },
-				"the stored choice is dark: Graphite",
+				{ attr: "dark", scheme: "dark", page: "rgb(29, 29, 31)", text: "rgb(209, 209, 214)", bold: "rgb(245, 245, 247)", boldLink: "rgb(77, 163, 255)", smoothing: "antialiased", canvas: "rgb(41, 41, 44)", keyword: "rgb(255, 123, 114)", link: "rgb(77, 163, 255)", label: "Theme: dark", checked: "Dark", stored: "dark" },
+				"the stored choice is dark: Graphite, with body text a step under its bold",
 			);
 			assert.deepEqual([system.attr, system.scheme, system.label, system.checked, system.stored], [null, "light dark", "Theme: system", "System", null], "System is the OS setting, stored as nothing");
 			assert.deepEqual(
 				light,
-				{ attr: "light", scheme: "light", page: "rgb(255, 255, 255)", text: "rgb(29, 29, 31)", canvas: "rgb(245, 245, 247)", keyword: "rgb(207, 34, 46)", link: "rgb(0, 102, 204)", label: "Theme: light", checked: "Light", stored: "light" },
+				{ attr: "light", scheme: "light", page: "rgb(255, 255, 255)", text: "rgb(29, 29, 31)", bold: "rgb(29, 29, 31)", boldLink: "rgb(0, 102, 204)", smoothing: "auto", canvas: "rgb(245, 245, 247)", keyword: "rgb(207, 34, 46)", link: "rgb(0, 102, 204)", label: "Theme: light", checked: "Light", stored: "light" },
 				"Light is the theme as it was",
 			);
 			assert.deepEqual([fromOtherTab.attr, fromOtherTab.page, fromOtherTab.label], ["dark", "rgb(29, 29, 31)", "Theme: dark"], "a choice made in another tab is followed");

@@ -1230,7 +1230,8 @@ dialog.viewer .arrow.next::after {
 		--plane: light-dark(#fff, #1d1d1f);
 		--canvas: light-dark(#f5f5f7, #29292c);
 		--surface-2: light-dark(#ebebef, #36363a);
-		--text-primary: light-dark(#1d1d1f, #e8e8ed);
+		/* Body text one step under the ink in dark; see the weights below. */
+		--text-primary: light-dark(#1d1d1f, #d1d1d6);
 		--heading: light-dark(#1d1d1f, #e8e8ed);
 		--ink: light-dark(#1d1d1f, #e8e8ed);
 		--text-secondary: light-dark(#6e6e73, #a1a1a6);
@@ -1248,12 +1249,53 @@ dialog.viewer .arrow.next::after {
 		color-scheme: dark;
 	}
 
+	/* Light text on a dark page reads heavier than it is drawn, which
+	   closed the gap between body text and semibold: a bold lead-in ran
+	   into the sentence after it. Two things reopen it, chosen in a
+	   prototype over either alone and over a 700 bold. Grayscale
+	   smoothing thins every stroke, the regular's by more (measured as
+	   ink on the page, semibold went from 1.31 to 1.41 times the
+	   regular; macOS only, other platforms ignore the property). And
+	   emphasis is carried by brightness as well as weight: body text is
+	   #d1d1d6, 11.1:1 on the page, and bold text, table headers and
+	   summaries are #f5f5f7. Neither is a colour light-dark() can
+	   switch for an element that otherwise inherits, so --bold exists
+	   only in dark and the two ways to be dark are named. */
+	:root[data-theme="dark"] {
+		-webkit-font-smoothing: antialiased;
+		--bold: #f5f5f7;
+	}
+
+	@media screen and (prefers-color-scheme: dark) {
+		:root:not([data-theme="light"]) {
+			-webkit-font-smoothing: antialiased;
+			--bold: #f5f5f7;
+		}
+	}
+
+	/* In light --bold is unset and each keeps the colour it had. A bold
+	   link stays the link's colour. */
+	strong,
+	b {
+		color: var(--bold, inherit);
+	}
+
+	a :is(strong, b) {
+		color: inherit;
+	}
+
+	th,
+	summary {
+		color: var(--bold, var(--ink));
+	}
+
 	/* Paper is white whatever the screen was. Both selectors, so the
 	   reader's choice above does not outrank it. */
 	@media print {
 		:root,
 		:root[data-theme] {
 			color-scheme: light;
+			-webkit-font-smoothing: auto;
 		}
 
 		/* A diagram drawn for the dark canvas has its colours written
