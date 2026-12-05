@@ -1013,6 +1013,7 @@ dialog.viewer .arrow.next::after {
 }
 
 .prose:not(.nb, .jsn) .tablewrap:has(.grid) { padding: 0 }
+.prose:not(.nb, .jsn) .tablewrap:has(+ .caption) { padding-bottom: 0 }
 .prose:not(.nb, .jsn) .tablewrap tr > :first-child { padding-left: 0 }
 .prose:not(.nb, .jsn) .tablewrap tr > :last-child { padding-right: 0 }
 .prose:not(.nb, .jsn) .grid :is(td, th) { text-align: left }
@@ -1027,7 +1028,11 @@ dialog.viewer .arrow.next::after {
 
 .prose:not(.nb, .jsn) li > :is(.codeblock:not(.lead), blockquote) { margin-top: 6px }
 .prose:not(.nb, .jsn) li > blockquote { padding-left: 12px }
-.prose:not(.nb, .jsn) .codeblock pre { padding: 12px 16px; border-radius: 8px }
+.prose:not(.nb, .jsn) .codeblock pre {
+	font: 14px/1.6 var(--mono);
+	padding: 12px 16px;
+	border-radius: 8px;
+}
 .prose:not(.nb, .jsn) li .codeblock pre { padding: 8px 12px }
 
 /* Keep controls outside the scrollable code, including when focus reveals
@@ -1041,7 +1046,11 @@ dialog.viewer .arrow.next::after {
 	}
 	.prose:not(.nb, .jsn) .codeblock.long:has(> .wrap):has(> .copy) { padding-right: 68px }
 	.prose:not(.nb, .jsn) .codeblock:not(:has(> .copy)) .wrap { right: 8px }
-	.prose:not(.nb, .jsn) .codeblock:has(> button) pre { margin: 0 }
+	/* The control gutter already separates the line ending from the edge. */
+	.prose:not(.nb, .jsn) .codeblock:not(.diagram):has(> button) pre {
+		margin: 0;
+		padding-right: 4px;
+	}
 }
 
 /* Syntax highlighting (highlight.js classes): GitHub's light palette as
