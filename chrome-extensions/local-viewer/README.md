@@ -41,17 +41,11 @@ clicking the label returns the list to its top. Hovering a rail entry does not
 show Chrome's link-address bubble, which would cover the rail's last entries;
 right-click and middle-click on an entry still work as they do on any link.
 
-Fenced code blocks have a copy button. Code blocks, tables, diagrams, and
-standalone images sit in light-gray panels that extend up to 160 pixels beyond
-the text column on each side, so their contents remain readable. A panel
-inside a list item takes the same two edges, down to four levels of nesting,
-so every panel on a page lines up; one inside a quote stays inside it, and one
-that opens its list item, with no text before it, starts beside the item's
-bullet or number. A panel whose contents are wider than that grows to the right, as far as they need, by
-at most 360 more pixels and never closer than 48 pixels to the window edge: a
-table until every cell fits on one line, code until its longest line fits, an
-image or diagram until it is shown at full size. The text column and the
-panel's left edge stay where they are. A table fills its panel. The viewer
+Tables, galleries, figures and code share the prose column’s left edge.
+Wide objects can expand to the right into the available space. Tables and
+images sit directly on the page. Code uses a shaded surface with space for
+its controls. Inside lists, code fits the snippet and stays aligned with its
+item. Quotations use a thin vertical rule. The viewer
 never enlarges images, and only an image alone in its paragraph becomes a
 figure. A paragraph written wholly in italics
 directly below a figure, after a blank line, becomes its caption:
@@ -95,8 +89,7 @@ inside its panel. A header row with every cell empty, the usual way to lay out
 a grid of images (`| | | |`), is left out, so the grid has no blank row or
 header rule above it. A table whose body cells hold only images, with or
 without a header row of labels, is laid out as a grid of pictures: it shrinks
-to its images and sits centred in its panel, each image and label centred in
-its column, with 28 pixels between images across and down and no rules between
+to its images, with left-aligned labels and bottom-aligned cells by default, with 28 pixels between images across and down and no rules between
 rows. An empty cell, as in a short last row, still counts, and so does a
 caption under a cell's images after a `<br>`: one or more lines, plain, bold,
 italic or small (`<sub>`), as in `![](voxel.jpg)<br>**Voxel**<br><sub>stepped
@@ -300,8 +293,7 @@ The data viewer has no filter-only mode.
 ## Light and dark
 
 Markdown, notebooks and the data viewer follow the system's light or dark
-setting. The dark scheme, Graphite, is dark gray and not black: a `#1d1d1f`
-page with code, tables and figures on a slightly lighter gray, and GitHub's
+setting. Graphite uses a `#1d1d1f` page with code on a slightly lighter gray, and GitHub's
 dark syntax colours.
 
 The button in the top right corner of the window overrides the system

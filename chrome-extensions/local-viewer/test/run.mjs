@@ -321,10 +321,8 @@ const lane = (width, check) => ({
 	check,
 });
 
-// A wide table, a narrow one and a long line of code, with or without the
-// rail: the narrow table keeps the shared edges, the other two grow to the
-// right edge `limit` gives, which is not the window's at 2560.
-const grow = (width, rail, limit) => ({
+// Short tables hug their content; wide tables and code share a right edge.
+const grow = (width, rail) => ({
 	...MD,
 	path: `/grow-${width}${rail ? "-rail" : ""}.md`,
 	width,
@@ -348,10 +346,9 @@ const grow = (width, rail, limit) => ({
 		assert.deepEqual(errors, []);
 		assert.equal(out.rail, rail, rail ? "three h2s, a rail" : "no h2, no rail");
 		assert.equal(overflow, 0);
-		const side = prose.left - narrow.left;
-		assert.ok(Math.abs(side - 160) <= 0.5, `the whole breakout, got ${side}px`);
-		assert.ok(Math.abs(narrow.right - prose.right - side) <= 0.5, "a table that fits keeps symmetric edges");
-		const right = limit(out);
+		assert.equal(narrow.left, prose.left);
+		assert.ok(narrow.right < prose.right, "a compact lookup hugs its columns");
+		const right = Math.min(prose.left + 1018, viewport - 48);
 		assert.ok(right <= viewport - 48, `the limit ${right} must leave the 48px margin in ${viewport}`);
 		for (const [name, box] of [["table", wide], ["code", code]]) {
 			assert.ok(Math.abs(box.left - narrow.left) <= 0.5, `${name}: the left edge stays`);
@@ -513,20 +510,13 @@ const cases = {
 		},
 	},
 
-	// Geometry, which is the one thing the other cases never look at. Code,
-	// tables and figures sit in canvases that break out of the 720px measure
-	// by the same amount on both sides, a canvas whose content is wider grows
-	// to the right as far as the content asks, and a code chip inside a table
-	// gets <wbr> so a path stops setting the column's minimum width. All read
-	// back from the laid-out page, not from the markup: the assertions that
-	// matter here are "does it fit", "is it symmetric", "does it grow only as
-	// far as it needs" and "does it stay off the rail", and only layout can
-	// answer those.
+	// Check the reading layout in a real browser, including intrinsic widths,
+	// alignment, captions and horizontal scroll containment.
 	tables: {
 		...MD,
 		path: "/tables.md",
 		source: fixture("tables.md"),
-		// Wide enough for the whole 160px breakout beside the rail.
+		// Wide enough for both the rail and rightward expansion.
 		width: 1728,
 		probe: `async () => {
 			const main = document.querySelector("main.prose");
@@ -631,28 +621,14 @@ const cases = {
 			assert.deepEqual(errors, []);
 			assert.equal(prose.width, 720, "the prose keeps its measure");
 			assert.equal(sf, process.platform === "darwin", "SF Pro's tracking on a Mac, Inter's elsewhere");
-			// A canvas whose content fits: as far past the measure on the left
-			// as on the right, clear of the rail, inside the window.
-			const side = prose.left - narrow.left;
-			assert.ok(side > 0, `the table panel should break out, got ${side}px`);
-			assert.ok(Math.abs(narrow.right - prose.right - side) <= 1, `symmetric: ${side}px left, ${narrow.right - prose.right}px right`);
-			assert.ok(railRight !== null && narrow.left > railRight, "the panel must not reach under the rail");
-			assert.equal(pageOverflow, 0, "the page itself must never scroll horizontally");
-			// The column is centred on the window, rail or not; with the room
-			// for the whole breakout, the rail moves in to 32px off the canvas.
-			const centre = (prose.left + prose.right) / 2;
-			assert.ok(Math.abs(centre - viewport / 2) <= 1, `column centre ${centre}, window centre ${viewport / 2}`);
-			assert.equal(side, 160, "a wide window gives the canvases their whole breakout");
-			assert.ok(Math.abs(narrow.left - railRight - 32) <= 1, `the rail follows the content: gap ${narrow.left - railRight}`);
-			// Every table fills its panel, a narrow one too: Apple's tables
-			// span their canvas rather than shrink-wrapping in a corner of it.
-			assert.equal(narrow.table, narrow.content, "a narrow table fills its panel");
-			// A canvas whose content is wider keeps the left edge and grows
-			// to the right, as far as the content asks and no further than
-			// 48px short of the window edge; only then does it scroll.
-			const room = viewport - 48 - narrow.left;
-			assert.ok(room > narrow.width, `the window must leave room to grow, got ${room}px`);
-			const grown = (asks) => Math.max(narrow.width, Math.min(asks, room));
+			assert.equal(narrow.left, prose.left, "first column aligns with prose");
+			assert.ok(narrow.right < prose.right, "short tables fit their contents");
+			assert.ok(railRight !== null && prose.left > railRight);
+			assert.equal(pageOverflow, 0);
+			assert.ok(Math.abs((prose.left + prose.right - viewport) / 2) <= 1);
+			assert.equal(narrow.table, narrow.content);
+			const room = Math.min(1018, viewport - 48 - prose.left);
+			const grown = (asks) => Math.min(asks, room);
 			assert.ok(wide.asks > narrow.width, `the wide table must ask for more than the shared edges, got ${wide.asks}px`);
 			assert.equal(wide.left, narrow.left, "a grown table keeps the left edge");
 			assert.ok(Math.abs(wide.width - grown(wide.asks)) <= 1, `the wide table grows to what it asks: ${wide.width}, asked ${wide.asks}, room ${room}`);
@@ -674,12 +650,12 @@ const cases = {
 			// shared edges rather than shrink-wrapping, a long one grows.
 			const [long, short] = blocks;
 			assert.equal(blocks.length, 2, "two fenced blocks in the fixture");
-			assert.deepEqual([short.left, short.right], [narrow.left, narrow.right], "a short block keeps the shared edges");
+			assert.deepEqual([short.left, short.right], [prose.left, prose.right], "a short top-level block keeps the prose width");
 			assert.ok(long.line > prose.width, `the long line must need the room, got ${long.line}px`);
 			assert.ok(short.line < prose.width / 2, `the short line must not, got ${short.line}px`);
 			assert.equal(long.left, narrow.left, "a long block keeps the left edge");
-			assert.ok(Math.abs(long.width - grown(long.line + long.pad)) <= 1, `and grows to its line: ${long.width}, line ${long.line}, room ${room}`);
-			assert.equal(long.pre.right, long.right, "the <pre> fills the wrapper");
+			assert.ok(Math.abs(long.width - grown(long.line + long.pad + (long.clipped ? 68 : 36))) <= 1, `and grows to its line: ${long.width}, line ${long.line}, room ${room}`);
+			assert.ok(long.pre.right <= long.button.left, "copy control stays clear of code");
 			assert.equal(long.clipped, long.line > long.content + 1, `a line wider than the canvas scrolls, one that fits does not: line ${long.line}, room ${long.content}`);
 			assert.ok(long.button.right <= long.right && long.button.right > prose.right, "the copy button sits in the widened block");
 			// A figure's paragraph is a canvas too, grown for an image wider
@@ -827,7 +803,7 @@ const cases = {
 			return {
 				prose: edges(main),
 				top: edges(main.querySelector(":scope > .codeblock")),
-				listed: [...main.querySelectorAll("li :is(.codeblock, .tablewrap):not(.lead)")].map(edges),
+				listed: [...main.querySelectorAll("li :is(.codeblock, .tablewrap):not(.lead)")].map((el) => [...edges(el), ...edges(el.closest("li"))]),
 				leading: [...main.querySelectorAll("li > .lead")].map((el) => [...edges(el), Math.round(el.parentElement.getBoundingClientRect().left)]),
 				quoted: edges(main.querySelector("blockquote .codeblock")),
 				pageOverflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
@@ -835,17 +811,16 @@ const cases = {
 		}`,
 		check: ({ prose, top, listed, leading, quoted, pageOverflow, errors }) => {
 			assert.deepEqual(errors, []);
-			assert.ok(top[0] < prose[0] && top[1] > prose[1], `the window must leave a breakout to compare against: ${top} around ${prose}`);
-			assert.equal(listed.length, 11, "ten fences and a table after a label: the tight item's and the fourth nested task's among them");
-			assert.equal(leading.length, 2, "a fence and a table open their items");
+			assert.deepEqual(top, prose);
+			assert.equal(listed.length, 11);
+			assert.equal(leading.length, 2);
 			for (const [left, right, item] of leading) {
-				assert.ok(Math.abs(left - item) <= 1, `a canvas that opens its item starts at the item's edge: ${left}, item ${item}`);
-				assert.ok(left > prose[0] && Math.abs(right - top[1]) <= 1, `clear of the marker, out to the shared right edge: ${left}..${right}`);
+				assert.equal(left, item);
+				assert.ok(right <= prose[1]);
 			}
-			// Within a pixel: 1.3em a level is 22.1px, and the tenths land on
-			// either side of a rounding at some depths.
-			for (const [i, block] of listed.entries()) {
-				assert.ok(Math.abs(block[0] - top[0]) <= 1 && Math.abs(block[1] - top[1]) <= 1, `canvas ${i} in a list keeps the shared edges: ${block}, not ${top}`);
+			for (const [left, right, itemLeft, itemRight] of listed) {
+				assert.equal(left, itemLeft);
+				assert.ok(right <= itemRight);
 			}
 			assert.ok(quoted[0] > prose[0] && quoted[1] < prose[1], "a canvas in a quote stays inside it");
 			assert.equal(pageOverflow, false, "and the page does not scroll sideways");
@@ -918,7 +893,7 @@ const cases = {
 			assert.deepEqual(errors, []);
 			assert.deepEqual(tables, EMPTY_HEAD.expected);
 			assert.equal(gap, pad, "the first body row starts right below the panel's padding");
-			assert.equal(grid[0], grid[1], `an image in a cell is centred in its panel: ${grid}`);
+			assert.equal(grid[0], grid[1], `an image in a cell is open gallery edges: ${grid}`);
 		},
 	},
 
@@ -956,11 +931,11 @@ const cases = {
 		check: ({ grids, margins, gaps, rowGap, rule, label, aligned, dataFills, dataAlign, note, errors }) => {
 			assert.deepEqual(errors, []);
 			assert.deepEqual(grids, GRID.expected);
-			assert.ok(Math.abs(margins[0] - margins[1]) <= 1 && margins[0] > 36, `centred in its panel: ${margins}`);
+			assert.ok(margins.every((gap) => gap <= 1), `open gallery edges: ${margins}`);
 			assert.deepEqual(gaps, [28, 28], "28px between images across");
 			assert.equal(rowGap, 28, "and down");
 			assert.equal(rule, "0px", "no rule between rows of pictures");
-			assert.equal(label, "center", "a label centres over its image");
+			assert.equal(label, "left", "gallery labels align with their images");
 			assert.equal(aligned, "right", "an author's alignment holds");
 			assert.ok(dataFills && dataAlign === "left", "a table of data still fills its panel, left-aligned");
 			assert.deepEqual(note, ["13px", "rgb(110, 110, 115)", "0px"], "a grid's <sub> note is set as a caption: 13px, secondary gray, not dropped");
@@ -1644,19 +1619,20 @@ const cases = {
 				const wheel = { open: dialog().open, moved: strip().scrollLeft - before };
 				view().dispatchEvent(new WheelEvent("wheel", { deltaY: 100, bubbles: true }));
 				wheel.closedOverImage = !dialog().open;
-				return { thumbs, sameSrcs, steps, consumed, closedByGap, placed, proximity, hit, arrowSteps, arrowOpen, small, still, corner, tall, lone, loneStays, loneClosed, wide, wheel };
+				return { reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches, thumbs, sameSrcs, steps, consumed, closedByGap, placed, proximity, hit, arrowSteps, arrowOpen, small, still, corner, tall, lone, loneStays, loneClosed, wide, wheel };
 			}`,
-			check: ({ thumbs, sameSrcs, steps, consumed, closedByGap, placed, proximity, hit, arrowSteps, arrowOpen, small, still, corner, tall, lone, loneStays, loneClosed, wide, wheel, errors }) => {
+			check: ({ reducedMotion, thumbs, sameSrcs, steps, consumed, closedByGap, placed, proximity, hit, arrowSteps, arrowOpen, small, still, corner, tall, lone, loneStays, loneClosed, wide, wheel, errors }) => {
 				assert.deepEqual(errors, []);
 				assert.deepEqual(thumbs, ["a", "b", "c"], "the table's images, row by row, less the one that is a link");
 				assert.ok(sameSrcs, "each thumbnail is the page's own src");
+				const motion = (from) => reducedMotion ? null : from;
 				assert.deepEqual(steps, [
 					{ open: true, shown: "a", on: ["a"], from: null },
-					{ open: true, shown: "b", on: ["b"], from: "translateX(40px)" },
-					{ open: true, shown: "c", on: ["c"], from: "translateX(40px)" },
-					{ open: true, shown: "a", on: ["a"], from: "fade" },
-					{ open: true, shown: "c", on: ["c"], from: "fade" },
-					{ open: true, shown: "b", on: ["b"], from: "translateX(-40px)" },
+					{ open: true, shown: "b", on: ["b"], from: motion("translateX(40px)") },
+					{ open: true, shown: "c", on: ["c"], from: motion("translateX(40px)") },
+					{ open: true, shown: "a", on: ["a"], from: motion("fade") },
+					{ open: true, shown: "c", on: ["c"], from: motion("fade") },
+					{ open: true, shown: "b", on: ["b"], from: motion("translateX(-40px)") },
 				], "→ slides in from the right, a wrap fades, a thumbnail slides from its side");
 				assert.ok(consumed, "an arrow is the viewer's, not the page's");
 				assert.ok(closedByGap, "a click between thumbnails closes, like one anywhere else");
@@ -1666,9 +1642,9 @@ const cases = {
 					"shown on it, out to the window's edge and 100px in; not 151px above, midway, or once the pointer leaves");
 				assert.deepEqual(hit, { centre: true, corner: false }, "the circle takes the click, not its square's corner");
 				assert.deepEqual(arrowSteps, [
-					{ open: true, shown: "b", on: ["b"], from: "translateX(40px)" },
-					{ open: true, shown: "a", on: ["a"], from: "translateX(-40px)" },
-					{ open: true, shown: "c", on: ["c"], from: "fade" },
+					{ open: true, shown: "b", on: ["b"], from: motion("translateX(40px)") },
+					{ open: true, shown: "a", on: ["a"], from: motion("translateX(-40px)") },
+					{ open: true, shown: "c", on: ["c"], from: motion("fade") },
 				], "an arrow steps as its key does, wrap and all");
 				assert.ok(arrowOpen, "and leaves the image open");
 				assert.equal(small, "block", "a small image keeps its arrows, out at the window's sides");
@@ -1899,9 +1875,8 @@ const cases = {
 		assert.equal(overflow, 0);
 		const centre = (prose.left + prose.right) / 2;
 		assert.ok(Math.abs(centre - viewport / 2) <= 1, `column centre ${centre}, window centre ${viewport / 2}`);
-		const side = prose.left - block.left;
-		assert.ok(side > 0 && side < 20, `a sliver of breakout is left, got ${side}px`);
-		assert.ok(Math.abs(block.left - rail.right - 32) <= 1, `canvas 32px off the rail, got ${block.left - rail.right}`);
+		assert.equal(block.left, prose.left);
+		assert.ok(block.left - rail.right >= 32);
 		assert.equal(rail.left, 24, "the rail stays at the window edge until the breakout is whole");
 	}),
 	laneNudge: lane(1200, ({ viewport, rail, prose, block, overflow, errors }) => {
@@ -1911,12 +1886,10 @@ const cases = {
 		assert.ok(Math.abs(prose.left - rail.right - 32) <= 1, `text 32px off the rail, got ${prose.left - rail.right}`);
 		assert.ok((prose.left + prose.right) / 2 > viewport / 2 + 1, "only here does the text leave the centre");
 	}),
-	// Growth on both branches of --grow, the rail's and the centred
-	// column's: at 1490 the window's margin is what stops it, at 2560 the
-	// 360px cap.
-	growNoRail: grow(1490, false, ({ viewport, narrow }) => viewport - 48),
-	growCap: grow(2560, false, ({ narrow }) => narrow.right + 360),
-	growCapRail: grow(2560, true, ({ narrow }) => narrow.right + 360),
+	// Check the viewport margin and the maximum width, with and without a rail.
+	growNoRail: grow(1280, false),
+	growCap: grow(2560, false),
+	growCapRail: grow(2560, true),
 
 	viewport: {
 		...MD,

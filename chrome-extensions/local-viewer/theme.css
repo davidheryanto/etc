@@ -1,8 +1,7 @@
 /* "Canvas" — modelled on Apple's Machine Learning Research articles: one
    sans family (SF Pro where the OS has it, bundled Inter elsewhere) at 17px
    on pure white, #1d1d1f ink, a 720px measure, blue links with no underline
-   at rest, and light-gray canvases that hold code, tables and figures and
-   break out evenly on both sides of the text. Geist Mono code. Replaced
+   at rest, and wide objects aligned with the prose. Geist Mono code. Replaced
    "Oat" (Merriweather on warm paper) in 3.5.0; see the commit for the
    prototype round that chose it.
    Light is the base; the dark scheme, "Graphite", is layered on at the
@@ -131,6 +130,11 @@ h6 {
 h5,
 h6 {
 	color: var(--text-secondary);
+}
+
+/* The page padding already separates an opening heading from the window. */
+.prose:not(.nb, .jsn) > :is(h2, h3, h4, h5, h6):first-child {
+	margin-top: 0;
 }
 
 h2:hover::after,
@@ -615,28 +619,13 @@ img[width][height] {
 	height: auto;
 }
 
-/* Only a figure, and only at the top level: an image in a table cell would
-   blow its column out, and one set inline among words is punctuation in a
-   sentence rather than a figure. Which paragraphs are figures is decided in
-   script — see the figure pass in content.js; CSS cannot see the text nodes
-   that make the difference. The paragraph becomes the canvas; the image
-   inside it is never scaled up.
-
-   The same 28px on every side. An image is a hard-edged rectangle, so when
-   the canvas hugs it the eye compares the two bands at each corner: at
-   28px by 36px the frame read as wide. Text canvases keep wider sides
-   because a line box brings its own space above and below. 28px is also
-   the inset of code and table text, so every canvas shares one inner left
-   edge. Chosen by a prototype against 24, 26, 32 and 36. */
+/* A solitary image shares its caption's left edge. */
 .prose:not(.nb) > p.figure {
-	background: var(--canvas);
-	border-radius: 12px;
-	padding: 28px;
 	margin: 4px 0 16px;
-	text-align: center;
 }
 
 .prose:not(.nb) > p.figure img {
+	display: block;
 	border: 0;
 	border-radius: 0;
 }
@@ -994,130 +983,65 @@ dialog.viewer .arrow.next::after {
 	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M8 4.5 13.5 10 8 15.5' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 
-/* ------------------------------------------------------------ the breakout
-   Code, tables and figures are not prose: they are scanned, not read along
-   a line, so the measure that keeps 17px text readable buys them nothing,
-   while a clipped column or command costs everything. Every canvas at the
-   top level therefore shares one pair of edges, --side beyond the measure
-   on each side. Symmetric, as in Apple's articles: the text column stays
-   the axis of the page.
-
-   160px a side is a ceiling, not a width. Below it, --side is what the
-   window leaves after a 48px margin (the body's 24px padding, which 100cqw
-   already excludes, and 24px more). cqw rather than a percentage, which
-   would resolve against the measure this is escaping.
-
-   One exception: a canvas whose content is wider than those edges grows to
-   the right, as far as the content needs and no further than --grow: the
-   room left before the 48px margin, and never more than 360px; only then
-   does it scroll. A table
-   counts as wide when it would have to wrap to fit, not only when it would
-   clip: its max-content width, every cell on one line, is what it asks
-   for, so a column of paths stops breaking at every _ once the window has
-   the room. Rightward only, because the rail and the text's centre line
-   both sit to the left. With the rail shown, symmetry otherwise threw away
-   on the right whatever the rail took on the left, and a table scrolled
-   beside 250px of white. The canvas that fits keeps the shared edges; the
-   min-width says so, and the max-content width does the rest. The left
-   edge and the text never move. A diagram takes the rule too: mermaid.js
-   draws it once, at the panel's width, and never again on resize, so its
-   width cannot chase itself. Chosen by a prototype against today's edges,
-   every canvas widened to one shared panel, and growth to min-content for
-   tables and code only, capped at 320px. The cap came after: without one,
-   a column of sentences on a 2560px window unwrapped to a 1750px table,
-   lines far too long to read, for content that wrapped well enough. The
-   cap binds only past a ~1856px window, rail or not: below it the margin
-   runs out first, and that is where tables were clipping.
-
-   An open <details> at the top level is the same column, so its canvases
-   take the same edges. So does a canvas inside a list item, at any depth:
-   it steps back out of the item's indent to the shared left edge. It once
-   kept its left edge with the item's text and broke out to the right only,
-   and a page of numbered steps under a top-level command then showed two
-   left edges for one kind of block. Chosen by a prototype
-   against that, against code kept inside the text column as Apple's
-   articles set it, and against every canvas starting on the text's edge.
-   Inside a quote, which is a canvas itself, a canvas does not break out at
-   all.
-
-   Not in a notebook: `.nb .cell` spends this gutter in its own way. */
-.prose:not(.nb) {
-	--side: clamp(0px, (100cqw - var(--measure)) / 2 - 24px, 160px);
-	--grow: clamp(0px, (100cqw - var(--measure)) / 2 - 24px - var(--side), 360px);
+/* Top-level objects can use the free space to the right of the prose.
+   Nested content uses the width of its containing list, quote or disclosure. */
+.prose:not(.nb, .jsn) {
+	--lane-start: max(0px, (100cqw - var(--measure)) / 2);
+	--object-width: max(100%, min(1018px, 100cqw - var(--lane-start) - 24px));
 }
 
-/* An explicit width overflows to the right of itself, so no right margin:
-   it would be overruled anyway. */
-.prose:not(.nb) > :is(.tablewrap, .codeblock, p.figure),
-.prose:not(.nb) > details > :is(.tablewrap, .codeblock) {
-	margin-left: calc(-1 * var(--side));
+.prose:not(.nb, .jsn) :is(.codeblock, .tablewrap) {
+	width: fit-content;
+	max-width: 100%;
+}
+
+.prose:not(.nb, .jsn) > :is(.codeblock, .tablewrap, p.figure),
+.prose:not(.nb, .jsn) > details > :is(.codeblock, .tablewrap) {
 	width: max-content;
-	min-width: calc(100% + 2 * var(--side));
-	max-width: calc(100% + 2 * var(--side) + var(--grow));
+	max-width: var(--object-width);
 }
 
-/* How far a list item's content sits right of the text column: 1.3em of
-   list padding a level, less the 22px a task item hangs back by. CSS cannot
-   add a length up through its ancestors, so each depth is spelled out;
-   past the fourth level a canvas starts that much right of the shared edge.
-   --task is inherited, so an ordinary item inside a task item keeps it. */
-.prose:not(.nb) li {
-	--indent: 1.3em;
+.prose:not(.nb, .jsn) > .codeblock:not(.diagram),
+.prose:not(.nb, .jsn) > details > .codeblock:not(.diagram) {
+	min-width: 100%;
 }
 
-.prose:not(.nb) li li {
-	--indent: 2.6em;
+.prose:not(.nb, .jsn) .tablewrap {
+	background: transparent;
+	border-radius: 0;
+	padding: 8px 0 14px;
 }
 
-.prose:not(.nb) li li li {
-	--indent: 3.9em;
+.prose:not(.nb, .jsn) .tablewrap:has(.grid) { padding: 0 }
+.prose:not(.nb, .jsn) .tablewrap tr > :first-child { padding-left: 0 }
+.prose:not(.nb, .jsn) .tablewrap tr > :last-child { padding-right: 0 }
+.prose:not(.nb, .jsn) .grid :is(td, th) { text-align: left }
+.prose:not(.nb, .jsn) .grid td:not([valign]) { vertical-align: bottom }
+
+.prose:not(.nb, .jsn) blockquote {
+	background: transparent;
+	border-radius: 0;
+	border-left: 2px solid var(--rule);
+	padding: 2px 0 2px 16px;
 }
 
-.prose:not(.nb) li li li li {
-	--indent: 5.2em;
-}
+.prose:not(.nb, .jsn) li > :is(.codeblock:not(.lead), blockquote) { margin-top: 6px }
+.prose:not(.nb, .jsn) li > blockquote { padding-left: 12px }
+.prose:not(.nb, .jsn) .codeblock pre { padding: 12px 16px; border-radius: 8px }
+.prose:not(.nb, .jsn) li .codeblock pre { padding: 8px 12px }
 
-.prose:not(.nb) li.task {
-	--task: 22px;
-}
-
-.prose:not(.nb) li.task li.task {
-	--task: 44px;
-}
-
-.prose:not(.nb) li.task li.task li.task {
-	--task: 66px;
-}
-
-.prose:not(.nb) li.task li.task li.task li.task {
-	--task: 88px;
-}
-
-.prose:not(.nb) li :is(.tablewrap, .codeblock) {
-	--out: calc(var(--side) + var(--indent) - var(--task, 0px));
-	margin-left: calc(-1 * var(--out));
-	width: max-content;
-	min-width: calc(100% + var(--out) + var(--side));
-	max-width: calc(100% + var(--out) + var(--side) + var(--grow));
-}
-
-/* The exception: a canvas that opens its item, with no label before it.
-   The item's marker sits beside that first line, where the shared edge
-   would put the panel, and a bullet then lands on a table and is lost
-   behind code. So it keeps the item's own left edge, as every list canvas
-   once did. content.js marks it; a tight item's label is a bare text node,
-   which no selector can see. */
-.prose:not(.nb) li > .lead {
-	margin-left: 0;
-	min-width: calc(100% + var(--side));
-	max-width: calc(100% + var(--side) + var(--grow));
-}
-
-.prose:not(.nb) blockquote :is(.tablewrap, .codeblock) {
-	margin-left: 0;
-	width: auto;
-	min-width: 0;
-	max-width: none;
+/* Keep controls outside the scrollable code, including when focus reveals
+   them. Exported fences can have fewer controls than the extension. */
+@media screen {
+	.prose:not(.nb, .jsn) .codeblock:not(.diagram):has(> button) {
+		background: var(--code-surface);
+		border-radius: 8px;
+		margin-bottom: 14px;
+		padding-right: 36px;
+	}
+	.prose:not(.nb, .jsn) .codeblock.long:has(> .wrap):has(> .copy) { padding-right: 68px }
+	.prose:not(.nb, .jsn) .codeblock:not(:has(> .copy)) .wrap { right: 8px }
+	.prose:not(.nb, .jsn) .codeblock:has(> button) pre { margin: 0 }
 }
 
 /* Syntax highlighting (highlight.js classes): GitHub's light palette as
@@ -1207,9 +1131,7 @@ dialog.viewer .arrow.next::after {
 	background-color: #ffebe9;
 }
 
-/* Dark: "Graphite", Apple's dark greys — a #1d1d1f page, not black, with
-   the canvases one step lighter. Chosen from a four-scheme prototype over a
-   warm charcoal, a blue slate and a page with its code sunk darker.
+/* Graphite uses a #1d1d1f page with slightly lighter canvases.
    Additive on purpose: every declaration above stands as the light theme,
    and a browser without light-dark() (before 2024 — an export may open in
    one) skips this block whole and stays light, where a variable rewritten
@@ -1217,8 +1139,7 @@ dialog.viewer .arrow.next::after {
    light-dark(light, dark), so one switch, color-scheme, picks the side:
    the OS setting by default, or the reader's choice, which content.js
    writes to <html data-theme>. Form controls and scrollbars follow the
-   same switch. Syntax colours are GitHub's dark set; each is 4.9:1 or more
-   on the #29292c canvas. */
+   same switch. Syntax colours use GitHub’s dark palette. */
 @supports (color: light-dark(#000, #fff)) {
 	:root {
 		color-scheme: light dark;
@@ -1652,22 +1573,8 @@ h4 {
    beside the rail instead put a 1728px window's text 122px right of
    centre, and it read as off.
 
-   The margin pays for the rail in a fixed order. The rail starts at
-   left:24px and is 220px wide, so its right edge is 244px, and everything
-   keeps 32px clear of that: 276px from the window edge, 252px in the
-   body's content box (the body's 24px padding is outside it). First the
-   canvases give up their breakout: --side is what the margin beside a
-   centred column leaves past 252px, 0 to 160px. Only when they have none
-   left, below ~1272px, does the column move right, by just enough to stay
-   252px in. Above ~1592px, where the canvases have their whole 160px, the
-   rail moves in after them instead of staying at the window edge, so on a
-   wide display it sits 32px from the canvas edge rather than across a field
-   of white: margin - 160 - 32 - 220 + 24 = margin - 388px from the window
-   edge. Chosen by a prototype against a rail that stays at left:24px.
-   The rail takes nothing on the right, so --grow there is what lies
-   between the canvas's right edge and the 48px margin the breakout keeps
-   from the window edge: 228px at 1490, where the breakout has 109px a
-   side.
+   The rail reserves 252px inside the body's left padding. Wide content
+   starts at the prose edge and uses the space remaining on the right.
 
    Markdown only. The notebook (notebook.css) and the JSON view (json.css)
    set their own lanes and leave the rail at the window edge.
@@ -1698,9 +1605,8 @@ h4 {
 		}
 
 		body:has(.toc) .prose:not(.nb, .jsn) {
-			margin-left: max(252px, (100cqw - var(--measure)) / 2);
-			--side: clamp(0px, (100cqw - var(--measure)) / 2 - 252px, 160px);
-			--grow: clamp(0px, 100cqw - 24px - max(252px, (100cqw - var(--measure)) / 2) - var(--measure) - var(--side), 360px);
+			--lane-start: max(252px, (100cqw - var(--measure)) / 2);
+			margin-left: var(--lane-start);
 		}
 
 		body:has(.prose:not(.nb, .jsn)) .toc {
