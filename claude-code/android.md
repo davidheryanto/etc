@@ -77,7 +77,7 @@ function phone { scrcpy --stay-awake --screen-off-timeout=120 --show-touches --n
 
 | Flag | Why |
 |---|---|
-| `--stay-awake` | Phone won't sleep and lock mid-task (USB only). |
+| `--stay-awake` | Phone won't sleep and lock mid-task, but only while charging. If the phone ends up powering the PC instead (no ⚡ on the battery icon), the screen turns off after the timeout. Replug the cable. |
 | `--screen-off-timeout=120` | Dims the phone 2 min after the last input but keeps it awake and unlocked: `--stay-awake` blocks sleep, not the dim. Any input re-brightens it (adb taps verified). Restored on exit. |
 | `--show-touches` | Draws a dot on physical touches. scrcpy's help says not on its own clicks; untested for Claude's adb taps. Reset on exit. |
 | `--no-audio` | Keep sound on the phone. Default forwards it to the PC. |
