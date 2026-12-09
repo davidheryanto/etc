@@ -37,13 +37,13 @@
 	if (!window.CSS || !CSS.highlights || !self.marksStore) return;
 	const store = typeof chrome !== "undefined" && chrome.storage ? chrome.storage.local : null;
 	if (!store) return;
-	const { normal, apply } = self.marksStore;
+	const { normal, apply, is } = self.marksStore;
 	const KEY = "marks:" + location.href.split("#")[0];
 
 	let marks = []; // as stored (marks-store.js), plus changes still on their way
 	const live = new Map(); // uid → Range, for the marks found in this render
 	const spans = new Map(); // uid → { start, end } in the text, the same marks
-	const byUid = (uid) => marks.find((m) => m.uid === uid);
+	const byUid = (uid) => marks.find((m) => is(m, uid));
 
 	// ---------------------------------------------------------- Text
 	// The text a reader sees in <main>, as one string over its text nodes.
@@ -172,16 +172,31 @@
 			if (!m) closeNote(false);
 			else {
 				openMark = m;
-				const sending = outstanding.some((op) => op.kind === "note" && op.uid === m.uid);
+				const sending = outstanding.some((op) => op.kind === "note" && is(m, op.uid));
 				if (!dirty && !sending && area.value !== m.note) area.value = m.note;
 			}
 		}
 		paint();
 	};
-	const reread = () => store.get(KEY).then((items) => {
-		confirmed = normal(items && items[KEY]);
-		rebuild();
-	}, () => {});
+	// The one way a stored list comes in: read from storage, never taken
+	// from a worker's answer or a change event, and a read started earlier
+	// never replaces one started later (reads are answered in order), so
+	// no snapshot can roll back a newer one. finish runs once the read has
+	// landed, before the redraw: a written change leaves outstanding only
+	// then, so it never blinks out between its answer and the read.
+	let reads = 0, landed = 0;
+	const reread = (finish) => {
+		const n = ++reads;
+		return store.get(KEY).then((items) => {
+			if (n > landed) {
+				landed = n;
+				confirmed = normal(items && items[KEY]);
+			}
+		}, () => {}).then(() => {
+			if (finish) finish();
+			rebuild();
+		});
+	};
 	// Sent at once, inside the caller's event, so a change made as the page
 	// closes leaves before it does. Resolves false if it was not written, as
 	// once the extension was reloaded under this tab: the change is undone,
@@ -200,15 +215,9 @@
 		return Promise.resolve(sent)
 			.then((list) => {
 				if (!Array.isArray(list)) throw new Error("not written");
-				return list;
 			})
 			.then(
-				(list) => {
-					done();
-					confirmed = normal(list);
-					rebuild();
-					return true;
-				},
+				() => reread(done).then(() => true),
 				(error) => {
 					console.debug("local-viewer: highlights not saved —", String(error));
 					say("Not saved: reload the page");
@@ -241,6 +250,9 @@
 	const create = () => {
 		const r = selectionRange();
 		if (!r) return;
+		// Marks found again first: a diagram drawn since the last render
+		// takes its source out of the text and moves every offset after it.
+		paint(true);
 		const sel = getSelection();
 		const nodes = textNodes(), text = joined(nodes);
 		const o = offsetsOf(r, nodes);
@@ -268,12 +280,24 @@
 		while (o.end > o.start && /\s/.test(text[o.end - 1])) o.end--;
 		// Whole words, as an e-reader does: a quick drag that starts or ends
 		// mid-word would otherwise keep "maining places across lan".
-		// Within the run of text each end is in: two runs side by side in the
-		// joined text may have an image, or a break, between them on screen.
+		// Within the text that reads as one line around each end: across
+		// inline formatting (pre**fix** is one word), never across an image,
+		// a break or a block edge, which side by side in the joined text
+		// would look like one word.
 		const word = /[\p{L}\p{N}'’_-]/u;
-		const runAt = (i) => nodes.find((x) => i >= x.base && i < x.base + x.node.data.length);
-		const first = runAt(o.start), last = runAt(o.end - 1);
-		const lo = first ? first.base : 0, hi = last ? last.base + last.node.data.length : text.length;
+		const glued = (a, b) => {
+			if (blockOf(a) !== blockOf(b)) return false;
+			const between = document.createRange();
+			between.setStart(a, a.data.length);
+			between.setEnd(b, 0);
+			return !between.cloneContents().querySelector("img, br, svg, input, button");
+		};
+		const runAt = (i) => nodes.findIndex((x) => i >= x.base && i < x.base + x.node.data.length);
+		let first = runAt(o.start), last = runAt(o.end - 1);
+		while (first > 0 && glued(nodes[first - 1].node, nodes[first].node)) first--;
+		while (last >= 0 && last < nodes.length - 1 && glued(nodes[last].node, nodes[last + 1].node)) last++;
+		const lo = first >= 0 ? nodes[first].base : 0;
+		const hi = last >= 0 ? nodes[last].base + nodes[last].node.data.length : text.length;
 		while (o.start > lo && word.test(text[o.start - 1]) && word.test(text[o.start])) o.start--;
 		while (o.end < hi && word.test(text[o.end]) && word.test(text[o.end - 1])) o.end++;
 		if (o.end <= o.start) return;
@@ -408,7 +432,7 @@
 	const openNote = (m) => {
 		closeNote();
 		openMark = m;
-		const draft = drafts.get(m.uid);
+		const draft = [m.uid, ...(m.also || [])].map((u) => drafts.get(u)).find((d) => d !== undefined);
 		dirty = draft !== undefined;
 		cardQuote.textContent = m.quote.length > 140 ? m.quote.slice(0, 139) + "…" : m.quote;
 		area.value = dirty ? draft : m.note;
@@ -438,13 +462,15 @@
 		if (!openMark || !dirty) return;
 		const id = openMark.uid, note = area.value;
 		dirty = false;
+		// These words supersede any earlier draft for the mark.
+		for (const u of [id, ...(openMark.also || [])]) drafts.delete(u);
 		// Failed while still open on it: the box's words (and any typed since)
 		// are unwritten again, and stay in the box through the rollback;
 		// closed by then, they wait as a draft for the card's next opening.
 		commit({ kind: "note", uid: id, note }, () => {
 			if (openMark && openMark.uid === id) dirty = true;
 			else drafts.set(id, note);
-		}).then((ok) => { if (ok) drafts.delete(id); });
+		});
 	};
 	const closeNote = (save = true) => {
 		if (!openMark) return;
@@ -602,7 +628,7 @@
 		let last = -Infinity;
 		for (const item of list) tops.push((last = Math.max(52 + (item.top / height) * (innerHeight - 64), last + TICK)));
 		let floor = innerHeight - 20 - lost.length * TICK;
-		for (let i = tops.length - 1; i >= 0; i--) floor = tops[i] = Math.min(tops[i], floor);
+		for (let i = tops.length - 1; i >= 0; i--) floor = (tops[i] = Math.min(tops[i], floor)) - TICK;
 		ticks.replaceChildren(...list.map((item, i) => {
 			const t = el("button", "marks-tick" + (noteOf(item.m).trim() ? " noted" : ""));
 			t.type = "button";
@@ -667,7 +693,7 @@
 		text
 			.replace(/[\\`[\]<]/g, "\\$&")
 			// Nor a bare address, which a renderer would make a link.
-			.replace(/:\/\//g, ":\\/\\/")
+			.replace(/\/\//g, "\\/\\/")
 			.replace(/\bwww\./gi, (w) => w.slice(0, 3) + "\\.");
 	const exportMarkdown = () => {
 		const main = document.querySelector("main.prose");

@@ -179,6 +179,7 @@ const MARKS_SOURCE = [
 	"Literal `![alt](x.png) <b>` text.", "",
 	"Visit https://example.com/x now.", "",
 	"Word![i](data:image/png;base64,iVBORw0KGgo=)next end.", "",
+	"A pre**fix** word and //example.org/p here.", "",
 ].join("\n");
 
 // Captions and table source notes, rendered by the extension (`captions`) and
@@ -1201,7 +1202,7 @@ const cases = {
 		source: MARKS_SOURCE,
 		// worker.js for "marks", through the same marks-store.js it imports:
 		// applied to the stored list, the list answered, other tabs told.
-		sendMessage: "(m) => { if (m && m.type === 'read') return Promise.resolve(window.__next || null); if (!m || m.type !== 'marks') return Promise.resolve(null); window.__marksOps = (window.__marksOps || 0) + 1; if (window.__failMarks) return Promise.reject(new Error('Extension context invalidated.')); const key = 'marks:' + location.href.split('#')[0]; const list = self.marksStore.apply(window.__store[key], m.op); if (list.length) window.__store[key] = list; else delete window.__store[key]; setTimeout(() => { for (const f of window.__storeListeners) f({ [key]: { newValue: list } }, 'local'); }, 0); return Promise.resolve(list); }",
+		sendMessage: "(m) => { if (m && m.type === 'read') return Promise.resolve(window.__next || null); if (!m || m.type !== 'marks') return Promise.resolve(null); window.__marksOps = (window.__marksOps || 0) + 1; if (window.__failMarks) return Promise.reject(new Error('Extension context invalidated.')); const key = 'marks:' + location.href.split('#')[0]; const list = self.marksStore.apply(window.__store[key], m.op); if (list.length) window.__store[key] = list; else delete window.__store[key]; setTimeout(() => { for (const f of window.__storeListeners) f({ [key]: { newValue: list } }, 'local'); }, 0); if (window.__holdMarks) return new Promise((done) => { window.__release = () => done(list); }); return Promise.resolve(list); }",
 		probe: `async () => {
 			const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 			const KEY = "marks:" + location.href.split("#")[0];
@@ -1446,6 +1447,40 @@ const cases = {
 			const drifted = [...CSS.highlights.get("lv-mark")].find((x) => x.toString() === "the same phrase");
 			const driftedOk = !!drifted && drifted.startContainer.parentElement.textContent.startsWith("Later on");
 			const onScreen = [...document.querySelectorAll(".marks-tick")].every((t) => parseFloat(t.style.top) <= innerHeight);
+			const tickTops = [...document.querySelectorAll(".marks-tick")].map((t) => parseFloat(t.style.top)).sort((a, b) => a - b);
+			const separate = tickTops.every((t, i) => !i || t - tickTops[i - 1] >= 9);
+			// Snapping crosses inline formatting inside a word.
+			select(textRange("fix", 0, 2)); key("h"); await wait(10);
+			const acrossBold = window.__store[KEY].slice(-1)[0].quote;
+			// A worker answer held back while another tab edits: the answer
+			// does not roll the other tab's edit back.
+			window.__holdMarks = true;
+			select(textRange("word and", 0, 4)); key("h"); await wait(10);
+			window.__holdMarks = false;
+			otherTab((list) => list.filter((m) => m.quote !== "Parent item"));
+			await wait(10);
+			window.__release(); await wait(20);
+			const noRollback = { shownRemoved: !painted("lv-mark").concat(painted("lv-mark-current")).includes("Parent item"), added: painted("lv-mark").includes("word") };
+			// The same passage added by another tab first: this tab's note,
+			// typed on its own copy, lands on the one kept.
+			window.__holdMarks = true;
+			select(textRange("Visit", 0, 5)); key("h"); await wait(10);
+			window.__holdMarks = false;
+			const held = window.__release;
+			const twinOp = window.__store[KEY].slice(-1)[0];
+			window.__store[KEY] = window.__store[KEY].map((m) => (m.uid === twinOp.uid ? { ...m, uid: "first-tab", also: [twinOp.uid] } : m));
+			const ta6 = openOn("Visit");
+			ta6.value = "typed on the twin"; ta6.dispatchEvent(new Event("input", { bubbles: true }));
+			held(); await wait(10);
+			const cardKept = !document.querySelector(".marks-note").hidden && ta6.value === "typed on the twin";
+			key("Escape"); ta6.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+			await wait(20);
+			const twinNote = (window.__store[KEY].find((m) => m.quote === "Visit") || {}).note;
+			select(textRange("//example.org/p", 0, 15)); key("h"); await wait(10);
+			window.__clip = [];
+			document.querySelector(".marks-corner button").click();
+			for (let i = 0; i < 50 && !window.__clip.length; i++) await wait(20);
+			const relativeLinks = (window.markdownit({ linkify: true }).render(window.__clip[0].text).match(/<a /g) || []).length;
 			window.__failMarks = true;
 			const ta4 = openOn("First");
 			ta4.value = "draft words"; ta4.dispatchEvent(new Event("input", { bubbles: true }));
@@ -1454,9 +1489,9 @@ const cases = {
 			const draftKept = { stored: window.__store[KEY].find((m) => m.quote === "First").note, reopened: openOn("First").value };
 			key("Escape");
 			const failed = { painted: painted("lv-mark").concat(painted("lv-mark-current")).filter((q) => q === "Same words here.").length > 1, said: document.querySelector(".marks-counter").textContent };
-			return { seededPainted, seededWhere, made, marking, afterMarker, opened, note, steps, ticks, rerendered, stored: storedAfterEdit, exported, goneBefore, goneCard, goneAfter, twin, typingSafe, crossTab, removedAfterIncoming, backward, lineOrder, identical, linkCard, dialogKey, refreshed, escFromButton, apart, fold, nested, literalOut, draftKept, autosaveFail, bothFailed, twinAcrossTabs, addressOut, besideImage, driftedOk, onScreen, failed };
+			return { seededPainted, seededWhere, made, marking, afterMarker, opened, note, steps, ticks, rerendered, stored: storedAfterEdit, exported, goneBefore, goneCard, goneAfter, twin, typingSafe, crossTab, removedAfterIncoming, backward, lineOrder, identical, linkCard, dialogKey, refreshed, escFromButton, apart, fold, nested, literalOut, draftKept, autosaveFail, bothFailed, twinAcrossTabs, addressOut, besideImage, driftedOk, onScreen, separate, acrossBold, noRollback, cardKept, twinNote, relativeLinks, failed };
 		}`,
-		check: ({ seededPainted, seededWhere, made, marking, afterMarker, opened, note, steps, ticks, rerendered, stored, exported, goneBefore, goneCard, goneAfter, twin, typingSafe, crossTab, removedAfterIncoming, backward, lineOrder, identical, linkCard, dialogKey, refreshed, escFromButton, apart, fold, nested, literalOut, draftKept, autosaveFail, bothFailed, twinAcrossTabs, addressOut, besideImage, driftedOk, onScreen, failed, errors }) => {
+		check: ({ seededPainted, seededWhere, made, marking, afterMarker, opened, note, steps, ticks, rerendered, stored, exported, goneBefore, goneCard, goneAfter, twin, typingSafe, crossTab, removedAfterIncoming, backward, lineOrder, identical, linkCard, dialogKey, refreshed, escFromButton, apart, fold, nested, literalOut, draftKept, autosaveFail, bothFailed, twinAcrossTabs, addressOut, besideImage, driftedOk, onScreen, separate, acrossBold, noRollback, cardKept, twinNote, relativeLinks, failed, errors }) => {
 			assert.deepEqual(errors, []);
 			assert.deepEqual(seededPainted, ["the same phrase"], "only the mark still in the file is painted");
 			assert.equal(seededWhere, 0, "on the second occurrence, the one its context names");
@@ -1506,6 +1541,12 @@ const cases = {
 			assert.equal(besideImage, "Word", "snapping stops at an inline image");
 			assert.equal(driftedOk, true, "context changed by a character still picks its own repeat");
 			assert.equal(onScreen, true, "every tick is on screen");
+			assert.equal(separate, true, "no two ticks share a place");
+			assert.equal(acrossBold, "prefix", "snapping crosses inline formatting inside a word");
+			assert.deepEqual(noRollback, { shownRemoved: true, added: true }, "a late worker answer does not roll back another tab's edit");
+			assert.equal(cardKept, true, "a card on a twin folded into another tab's mark stays open with its words");
+			assert.equal(twinNote, "typed on the twin", "a note on a folded twin lands on the mark kept");
+			assert.equal(relativeLinks, 0, "a protocol-relative address in the export is not a link");
 			assert.deepEqual(failed, { painted: false, said: "Not saved: reload the page" });
 		},
 	},
