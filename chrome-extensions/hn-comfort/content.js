@@ -151,8 +151,8 @@ document.addEventListener('auxclick', recordDiscussionClick);
 // sometimes by the scrollbar and sometimes off the left edge, and a
 // stack on the far side is a full column of mouse travel away (added
 // 2026-08-15; the original right-only stack assumed the scrollbar side)
-// — offer the two exits: "↑ thread start · <author>" returns to the
-// thread's first comment, "✓ done → next thread" folds the thread via
+// — offer the two exits: "↑ thread start by <author>" returns to the
+// thread's first comment, "✓ done, next thread ↓" folds the thread via
 // HN's own [–] (so the [n more] counter stays HN's) and lands on the
 // next top-level comment. Chosen over a sticky root header in mockups
 // (2026-07-18): the margin keeps the reading surface untouched and sits
@@ -169,17 +169,63 @@ if (location.pathname === '/item' && document.querySelector('tr.athing.comtr')) 
   // Two stacks, one state: built together and driven by the same
   // update/click code below (never one stack cloned later — the handlers
   // and the show/hide toggle must be shared by construction, not copied).
+  //
+  // Labels: thin SVG line icons, not the Unicode ✓ → ↑ they replaced —
+  // the glyphs came out at font weight and differed per platform font
+  // (chosen in a 2026-12-09 prototype). The middle "→" read wrong on
+  // the left stack, pointing into the column; the jump is downward on
+  // both sides, so "↓" trails the done label and mirrors thread start's
+  // "↑". "by", not "·", joins thread start to its author: no separator
+  // glyph to look stray, and the action stays first, so an ellipsized
+  // label loses the username before the meaning. Each label sits in its
+  // own span so it ellipsizes while the icons keep their size.
+  const SVG = 'http://www.w3.org/2000/svg';
+  //
+  // Each viewBox is cropped to end where its ink ends (lowest point plus
+  // half the 1.75 stroke), so the box's bottom edge IS the ink's bottom
+  // edge — content.css baseline-aligns it, putting the ink on the
+  // label's baseline like a letter. Centring the full 24x24 box instead
+  // floated the check 2px above the baseline (measured, 2026-12-09).
+  // At 11px wide the check then fills Verdana 8pt's x-height and the
+  // arrows its cap height.
+  const ICONS = {
+    up: { h: 20, d: ['M12 19V5', 'm5 12 7-7 7 7'] },
+    down: { h: 20, d: ['M12 5v14', 'm19 12-7 7-7-7'] },
+    check: { h: 18, d: ['M20 6 9 17l-5-5'] },
+  };
+  function icon(name) {
+    const svg = document.createElementNS(SVG, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 ' + ICONS[name].h);
+    svg.setAttribute('class', 'hnc-icon');
+    svg.setAttribute('aria-hidden', 'true');
+    for (const d of ICONS[name].d) {
+      const path = document.createElementNS(SVG, 'path');
+      path.setAttribute('d', d);
+      svg.append(path);
+    }
+    return svg;
+  }
+  function span(cls) {
+    const el = document.createElement('span');
+    el.className = cls;
+    return el;
+  }
   const stacks = ['hnc-nav-left', 'hnc-nav-right'].map(side => {
     const nav = document.createElement('div');
     nav.className = 'hnc-nav ' + side;
     const rootBtn = document.createElement('button');
     rootBtn.title = 'Back to the first comment of this thread';
+    const rootText = span('hnc-label');
+    const rootAuthor = span('hnc-author');
+    rootText.append(document.createTextNode(''), rootAuthor);
+    rootBtn.append(icon('up'), rootText);
     const doneBtn = document.createElement('button');
-    doneBtn.textContent = '✓ done → next thread';
-    doneBtn.title = 'Fold this thread and jump to the next one';
+    const doneText = span('hnc-label');
+    const doneDown = icon('down');
+    doneBtn.append(icon('check'), doneText, doneDown);
     nav.append(rootBtn, doneBtn);
     document.body.append(nav);
-    return { nav, rootBtn, doneBtn };
+    return { nav, rootBtn, rootText, rootAuthor, doneBtn, doneText, doneDown };
   });
 
   // Depth comes from HN's own indent attribute on the spacer cell (the
@@ -272,18 +318,23 @@ if (location.pathname === '/item' && document.querySelector('tr.athing.comtr')) 
     }
     for (const { nav } of stacks) nav.classList.toggle('hnc-show', wasDeep);
     if (wasDeep) {
-      const user = root.querySelector('.hnuser');
-      const rootLabel = '↑ thread start · ' + (user ? user.textContent : '');
+      // The user link is matched by its href: HN's markup no longer
+      // carries class="hnuser" (checked on live pages, 2026-12-09 — the
+      // old .hnuser lookup had silently left "thread start ·" with no
+      // name). A dead or deleted root has no user link: drop the "by".
+      const user = root.querySelector('.comhead a[href^="user?id="]');
       // Promise only what exists: on the page's last thread the fold
       // still helps but there is no next thread to land on.
-      const doneLabel = nextThread ? '✓ done → next thread' : '✓ done';
+      const doneLabel = nextThread ? 'done, next thread' : 'done';
       const doneTitle = nextThread
         ? 'Fold this thread and jump to the next one'
         : 'Fold this thread';
-      for (const { rootBtn, doneBtn } of stacks) {
-        rootBtn.textContent = rootLabel;
-        doneBtn.textContent = doneLabel;
-        doneBtn.title = doneTitle;
+      for (const s of stacks) {
+        s.rootText.firstChild.data = user ? 'thread start by ' : 'thread start';
+        s.rootAuthor.textContent = user ? user.textContent : '';
+        s.doneText.textContent = doneLabel;
+        s.doneDown.style.display = nextThread ? '' : 'none';
+        s.doneBtn.title = doneTitle;
       }
     }
   }

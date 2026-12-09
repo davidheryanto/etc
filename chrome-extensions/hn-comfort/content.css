@@ -458,9 +458,41 @@ a.togg {
   cursor: pointer;
   box-sizing: border-box;
   max-width: 186px;
+  white-space: nowrap;
+  /* Icon, label, icon in a row: flex so the icons keep their size while
+     the label shrinks. Baseline, not centre: an SVG's baseline is its
+     bottom edge, and content.js crops each viewBox to its ink, so the
+     icons stand on the label's baseline at any zoom — centring put the
+     check visibly high against lowercase text. */
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+}
+/* The label is what ellipsizes, not the button — on the button the
+   ellipsis would eat the trailing ↓ first. min-width: 0 lets the flex
+   item shrink below its text width (its default floor is min-content). */
+.hnc-nav .hnc-label {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+}
+/* The author is metadata on the action, one step dimmer than it. */
+.hnc-nav .hnc-author {
+  opacity: 0.7;
+}
+/* Line icons (content.js draws them): stroke in currentColor, so they
+   take the ink and the hover orange with the text. 11px with a 1.75
+   stroke matches Verdana 8pt's stem weight; height follows each
+   cropped viewBox's aspect ratio. */
+.hnc-nav .hnc-icon {
+  flex: none;
+  width: 11px;
+  height: auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .hnc-nav button:hover {
   color: #ffb37a;

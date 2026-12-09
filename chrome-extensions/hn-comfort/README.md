@@ -60,9 +60,9 @@ reading setup — and fixes only layout:
 - Deep-thread escape hatch on item pages: once the current thread's first
   comment is most of a screen above you, two ghost buttons appear in the
   dark margin, the same pair on both sides of the column so they are near
-  the mouse whichever side it idles on — "↑ thread start · author" jumps
+  the mouse whichever side it idles on — "↑ thread start by author" jumps
   back to the top of the thread (with a brief flash marking the landing),
-  "✓ done → next thread" folds the thread via HN's own [–] and lands on the
+  "✓ done, next thread ↓" folds the thread via HN's own [–] and lands on the
   next top-level comment. Distance-triggered, not depth-triggered, so short
   threads never summon them, and only offered with at least half a screen
   of the thread still ahead, so a thread just long enough never flashes

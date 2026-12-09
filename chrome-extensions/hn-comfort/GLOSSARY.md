@@ -137,8 +137,9 @@ The second line of a story row: score, user, age, comments link.
 **Score** (`span.score`):
 The "551 points".
 
-**User link** (`a.hnuser`):
-The author's name.
+**User link** (`a[href^="user?id="]`):
+The author's name. HN's markup once carried `class="hnuser"` here and
+no longer does (2026-12-09): match the href.
 
 **Age** (`span.age`):
 The "8 hours ago" link. Carries the same `item?id=` URL as the comments
