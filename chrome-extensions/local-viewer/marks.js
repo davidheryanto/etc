@@ -37,13 +37,14 @@
 	if (!window.CSS || !CSS.highlights || !self.marksStore) return;
 	const store = typeof chrome !== "undefined" && chrome.storage ? chrome.storage.local : null;
 	if (!store) return;
-	const { normal, apply, is } = self.marksStore;
-	const KEY = "marks:" + location.href.split("#")[0];
+	const { normal, apply } = self.marksStore;
+	const KEY = self.marksStore.key(location.href);
 
 	let marks = []; // as stored (marks-store.js), plus changes still on their way
 	const live = new Map(); // uid → Range, for the marks found in this render
-	const spans = new Map(); // uid → { start, end } in the text, the same marks
-	const byUid = (uid) => marks.find((m) => is(m, uid));
+	const byUid = (uid) => marks.find((m) => m.uid === uid);
+	const main = () => document.querySelector("main.prose");
+	const clip = (text, n) => (text.length > n ? text.slice(0, n - 1) + "…" : text);
 
 	// ---------------------------------------------------------- Text
 	// The text a reader sees in <main>, as one string over its text nodes.
@@ -52,9 +53,9 @@
 	// Nor is a drawn diagram's source, which stays in the page hidden.
 	const SKIP = "button, .copy, svg, .toc, script, style, .marks-ui, .diagram > pre";
 	const textNodes = () => {
-		const main = document.querySelector("main.prose");
-		if (!main) return [];
-		const walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT, {
+		const root = main();
+		if (!root) return [];
+		const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
 			acceptNode: (n) => (n.parentElement.closest(SKIP) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
 		});
 		const out = [];
@@ -114,36 +115,38 @@
 	// ---------------------------------------------------------- Paint
 	let focused = null; // uid of the highlight [ or ] last landed on
 	// What the ranges were found for: marks are looked for again only when
-	// the document was re-rendered or a mark came or went, not for a note.
-	const anchors = () => JSON.stringify(marks.map((m) => [m.uid, m.quote, m.prefix, m.suffix, m.start]));
-	let found = null;
+	// the document was re-rendered or a mark came or went, not for a note;
+	// and nothing is redrawn for a list that changed nothing drawn, as the
+	// echo of this tab's own write.
+	let found = null, drawn = null;
 	const paint = (rendered = false) => {
-		if (rendered || anchors() !== found) {
-			found = anchors();
+		const anchors = JSON.stringify(marks.map((m) => [m.uid, m.quote, m.prefix, m.suffix, m.start]));
+		const view = anchors + marks.map((m) => (noteOf(m).trim() ? 1 : 0)).join("");
+		if (!rendered && view === drawn) return;
+		drawn = view;
+		if (rendered || anchors !== found) {
+			found = anchors;
 			live.clear();
-			spans.clear();
 			// No walk over a long document for a reader who has no marks in it.
 			if (marks.length) {
 				const nodes = textNodes(), text = joined(nodes);
 				for (const m of marks) {
 					const at = find(m, text);
 					const r = at < 0 ? null : rangeAt(at, at + m.quote.length, nodes);
-					if (r) {
-						live.set(m.uid, r);
-						spans.set(m.uid, { start: at, end: at + m.quote.length });
-					}
+					if (r) live.set(m.uid, r);
 				}
 			}
 		}
 		if (focused && !live.has(focused)) focused = null;
-		paintFills();
 		renderTicks();
+		paintFills();
 		copyButton.hidden = !marks.length;
 	};
-	// A note being typed counts as the mark's note for what is drawn.
-	const noteOf = (m) => (dirty && openMark && openMark.uid === m.uid ? area.value : m.note);
+	// Words typed and not yet written count as the mark's note.
+	const noteOf = (m) => (unsaved.has(m.uid) ? unsaved.get(m.uid) : m.note);
 	// The focused highlight is painted instead of the plain fill, not over
 	// it: stacked, the two darkened dark mode's to 4.7:1 against its text.
+	// The ticks take the same two states.
 	const paintFills = () => {
 		const ranges = (keep) => [...live].filter(([uid]) => keep(uid)).map(([, r]) => r);
 		const noted = new Set(marks.filter((m) => noteOf(m).trim()).map((m) => m.uid));
@@ -152,7 +155,10 @@
 		current.priority = 1;
 		CSS.highlights.set("lv-mark-current", current);
 		CSS.highlights.set("lv-mark-noted", new Highlight(...ranges((uid) => noted.has(uid))));
-		for (const t of ticks.children) t.classList.toggle("current", t.dataset.uid === focused);
+		for (const t of ticks.querySelectorAll(".marks-tick:not(.gone)")) {
+			t.classList.toggle("noted", noted.has(t.dataset.uid));
+			t.classList.toggle("current", t.dataset.uid === focused);
+		}
 	};
 
 	// ---------------------------------------------------------- Storage
@@ -162,28 +168,29 @@
 	// from storage mid-flight still shows them.
 	let confirmed = [];
 	const outstanding = [];
-	// An open card stays bound to its mark by uid: untouched, with no note
-	// of its own on the way, it shows the note as it now stands; otherwise
-	// it keeps what is in the box. A mark removed elsewhere shuts it.
+	// An open card stays bound to its mark by uid: with no words of its own
+	// unwritten, it shows the note as it now stands. A mark removed
+	// elsewhere shuts it.
 	const rebuild = () => {
 		marks = outstanding.reduce(apply, confirmed);
 		if (openMark) {
 			const m = byUid(openMark.uid);
-			if (!m) closeNote(false);
-			else {
+			if (!m) {
+				unsaved.delete(openMark.uid);
+				closeNote(false);
+			} else {
 				openMark = m;
-				const sending = outstanding.some((op) => op.kind === "note" && is(m, op.uid));
-				if (!dirty && !sending && area.value !== m.note) area.value = m.note;
+				if (!unsaved.has(m.uid) && area.value !== m.note) area.value = m.note;
 			}
 		}
 		paint();
 	};
 	// The one way a stored list comes in: read from storage, never taken
-	// from a worker's answer or a change event, and a read started earlier
-	// never replaces one started later (reads are answered in order), so
-	// no snapshot can roll back a newer one. finish runs once the read has
-	// landed, before the redraw: a written change leaves outstanding only
-	// then, so it never blinks out between its answer and the read.
+	// from a worker's answer or a change event, and a read that lands after
+	// one started later is dropped, so no snapshot can roll back a newer
+	// one. finish runs once the read has landed, before the redraw: a
+	// written change leaves outstanding only then, so it never blinks out
+	// between its answer and the read.
 	let reads = 0, landed = 0;
 	const reread = (finish) => {
 		const n = ++reads;
@@ -197,36 +204,27 @@
 			rebuild();
 		});
 	};
-	// Sent at once, inside the caller's event, so a change made as the page
-	// closes leaves before it does. Resolves false if it was not written, as
-	// once the extension was reloaded under this tab: the change is undone,
-	// so the page never shows a mark that will not be there next time.
-	// onFail runs before the page is redrawn without the change.
-	const commit = (op, onFail) => {
+	// Sent at once, inside the caller's event (the executor runs then), so a
+	// change made as the page closes leaves before it does. Resolves false
+	// if it was not written, as once the extension was reloaded under this
+	// tab: the change is undone, so the page never shows a mark that will
+	// not be there next time.
+	const commit = (op) => {
 		outstanding.push(op);
 		rebuild();
 		const done = () => outstanding.splice(outstanding.indexOf(op), 1);
-		let sent;
-		try {
-			sent = chrome.runtime.sendMessage({ type: "marks", op });
-		} catch (error) {
-			sent = Promise.reject(error);
-		}
-		return Promise.resolve(sent)
-			.then((list) => {
+		return new Promise((resolve) => resolve(chrome.runtime.sendMessage({ type: "marks", op }))).then(
+			(list) => {
 				if (!Array.isArray(list)) throw new Error("not written");
-			})
-			.then(
-				() => reread(done).then(() => true),
-				(error) => {
-					console.debug("local-viewer: highlights not saved —", String(error));
-					say("Not saved: reload the page");
-					done();
-					if (onFail) onFail();
-					rebuild();
-					return false;
-				},
-			);
+				return reread(done).then(() => true);
+			},
+		).catch((error) => {
+			console.debug("local-viewer: highlights not saved —", String(error));
+			say("Not saved: reload the page");
+			done();
+			rebuild();
+			return false;
+		});
 	};
 	// Another tab changed the file's marks, or this one's write echoes back.
 	// The list is read afresh rather than taken from the event, so an echo
@@ -244,15 +242,12 @@
 		const sel = getSelection();
 		if (!sel.rangeCount || sel.isCollapsed || !sel.toString().trim()) return null;
 		const r = sel.getRangeAt(0);
-		const main = document.querySelector("main.prose");
-		return main && main.contains(r.commonAncestorContainer) ? r : null;
+		const root = main();
+		return root && root.contains(r.commonAncestorContainer) ? r : null;
 	};
 	const create = () => {
 		const r = selectionRange();
 		if (!r) return;
-		// Marks found again first: a diagram drawn since the last render
-		// takes its source out of the text and moves every offset after it.
-		paint(true);
 		const sel = getSelection();
 		const nodes = textNodes(), text = joined(nodes);
 		const o = offsetsOf(r, nodes);
@@ -270,11 +265,11 @@
 		if (!o) return;
 		if (at >= 0) {
 			const block = blockOf(nodes[at].node);
-			let lo = at, hi = at;
-			while (lo > 0 && blockOf(nodes[lo - 1].node) === block) lo--;
-			while (hi < nodes.length - 1 && blockOf(nodes[hi + 1].node) === block) hi++;
-			o.start = Math.max(o.start, nodes[lo].base);
-			o.end = Math.min(o.end, nodes[hi].base + nodes[hi].node.data.length);
+			let a = at, b = at;
+			while (a > 0 && blockOf(nodes[a - 1].node) === block) a--;
+			while (b < nodes.length - 1 && blockOf(nodes[b + 1].node) === block) b++;
+			o.start = Math.max(o.start, nodes[a].base);
+			o.end = Math.min(o.end, nodes[b].base + nodes[b].node.data.length);
 		}
 		while (o.start < o.end && /\s/.test(text[o.start])) o.start++;
 		while (o.end > o.start && /\s/.test(text[o.end - 1])) o.end--;
@@ -302,23 +297,24 @@
 		while (o.end < hi && word.test(text[o.end]) && word.test(text[o.end - 1])) o.end++;
 		if (o.end <= o.start) return;
 		// Not over another highlight: twins would paint as one, and Remove
-		// would then seem to do nothing.
-		for (const x of spans.values()) {
-			if (x.start < o.end && o.start < x.end) return say("Already highlighted");
+		// would then seem to do nothing. Compared as ranges, which a diagram
+		// drawn since the marks were found does not move, as it does offsets.
+		const made = rangeAt(o.start, o.end, nodes);
+		if (!made) return;
+		for (const x of live.values()) {
+			if (made.compareBoundaryPoints(Range.START_TO_END, x) > 0 && made.compareBoundaryPoints(Range.END_TO_START, x) < 0) {
+				return say("Already highlighted");
+			}
 		}
-		const id = crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2);
-		commit({
-			kind: "add",
-			mark: {
-				uid: id,
-				quote: text.slice(o.start, o.end),
-				prefix: text.slice(Math.max(0, o.start - 32), o.start),
-				suffix: text.slice(o.end, o.end + 32),
-				start: o.start,
-				note: "",
-				created: Date.now(),
-			},
-		});
+		const mark = {
+			quote: text.slice(o.start, o.end),
+			prefix: text.slice(Math.max(0, o.start - 32), o.start),
+			suffix: text.slice(o.end, o.end + 32),
+			start: o.start,
+			note: "",
+			created: Date.now(),
+		};
+		commit({ kind: "add", mark: { uid: self.marksStore.uid(mark), ...mark } });
 	};
 
 	// ---------------------------------------------------------- UI
@@ -398,7 +394,7 @@
 	// In marker mode a finished selection becomes a highlight.
 	document.addEventListener("mouseup", (event) => {
 		if (!marking || event.button !== 0 || event.target.closest?.(".marks-ui")) return;
-		setTimeout(() => { if (selectionRange()) create(); }, 0);
+		setTimeout(create, 0);
 	});
 
 	// ---------------------------------------------------------- Note
@@ -418,58 +414,44 @@
 	card.append(cardQuote, area, row);
 	ui.append(card);
 	let openMark = null;
-	let dirty = false; // the box holds words not yet written
-	// Words whose write failed, by uid, offered again when the card reopens:
-	// the mark itself goes back to what is stored.
-	const drafts = new Map();
-	const right = () => {
-		const main = document.querySelector("main.prose");
-		return main ? main.getBoundingClientRect().right : innerWidth;
-	};
+	// Words typed in a card and not yet written, by uid: kept until a write
+	// of those very words is answered, so a write that fails leaves them
+	// here, in the box or for the card's next opening, to go again.
+	const unsaved = new Map();
+	const sending = new Map(); // uid → the words on their way, not to send twice
 	// In the margin beside the highlight where there is room for it, else
 	// under it; for a mark no longer in the file, in the bottom right corner
 	// by its hollow tick.
 	const openNote = (m) => {
 		closeNote();
 		openMark = m;
-		const draft = [m.uid, ...(m.also || [])].map((u) => drafts.get(u)).find((d) => d !== undefined);
-		dirty = draft !== undefined;
-		cardQuote.textContent = m.quote.length > 140 ? m.quote.slice(0, 139) + "…" : m.quote;
-		area.value = dirty ? draft : m.note;
-		const r = live.get(m.uid);
+		cardQuote.textContent = clip(m.quote, 140);
+		area.value = noteOf(m);
 		card.hidden = false;
-		const x = right() + 24;
 		const width = document.documentElement.clientWidth;
-		if (!r) {
-			card.style.left = width - card.offsetWidth - 32 + scrollX + "px";
-			card.style.top = innerHeight - card.offsetHeight - 24 + scrollY + "px";
-		} else if (x + card.offsetWidth + 16 <= width) {
-			const rect = r.getBoundingClientRect();
-			card.style.left = x + scrollX + "px";
-			card.style.top = rect.top + scrollY - 8 + "px";
-		} else {
-			const rect = r.getBoundingClientRect();
-			card.style.left = Math.max(8, Math.min(rect.left, width - card.offsetWidth - 8)) + scrollX + "px";
-			card.style.top = rect.bottom + scrollY + 8 + "px";
-		}
+		const r = live.get(m.uid);
+		const rect = r && r.getBoundingClientRect();
+		const x = (main() ? main().getBoundingClientRect().right : innerWidth) + 24;
+		let left, top;
+		if (!rect) [left, top] = [width - card.offsetWidth - 32, innerHeight - card.offsetHeight - 24];
+		else if (x + card.offsetWidth + 16 <= width) [left, top] = [x, rect.top - 8];
+		else [left, top] = [Math.max(8, Math.min(rect.left, width - card.offsetWidth - 8)), rect.bottom + 8];
+		card.style.left = left + scrollX + "px";
+		card.style.top = top + scrollY + "px";
 		area.focus({ preventScroll: true });
 	};
 	let typing = 0;
-	// Writes the box's words, if it holds any not yet written. A card closed
-	// untouched writes nothing.
+	// Writes the open card's words, if it holds any not yet written and not
+	// already on their way. A card closed untouched writes nothing.
 	const flush = () => {
 		clearTimeout(typing);
-		if (!openMark || !dirty) return;
-		const id = openMark.uid, note = area.value;
-		dirty = false;
-		// These words supersede any earlier draft for the mark.
-		for (const u of [id, ...(openMark.also || [])]) drafts.delete(u);
-		// Failed while still open on it: the box's words (and any typed since)
-		// are unwritten again, and stay in the box through the rollback;
-		// closed by then, they wait as a draft for the card's next opening.
-		commit({ kind: "note", uid: id, note }, () => {
-			if (openMark && openMark.uid === id) dirty = true;
-			else drafts.set(id, note);
+		if (!openMark) return;
+		const id = openMark.uid, note = unsaved.get(id);
+		if (note === undefined || sending.get(id) === note) return;
+		sending.set(id, note);
+		commit({ kind: "note", uid: id, note }).then((ok) => {
+			if (sending.get(id) === note) sending.delete(id);
+			if (ok && unsaved.get(id) === note) unsaved.delete(id);
 		});
 	};
 	const closeNote = (save = true) => {
@@ -478,18 +460,13 @@
 		clearTimeout(typing);
 		card.hidden = true;
 		openMark = null;
-		dirty = false;
 	};
 	area.addEventListener("input", () => {
 		if (!openMark) return;
 		const was = !!noteOf(openMark).trim();
-		dirty = true;
+		unsaved.set(openMark.uid, area.value);
 		// Only crossing between empty and not changes anything drawn.
-		if (was !== !!area.value.trim()) {
-			paintFills();
-			const t = [...ticks.children].find((x) => x.dataset.uid === openMark.uid);
-			if (t) t.classList.toggle("noted", !was);
-		}
+		if (was !== !!area.value.trim()) paintFills();
 		clearTimeout(typing);
 		typing = setTimeout(flush, 300);
 	});
@@ -505,7 +482,7 @@
 	remove.addEventListener("click", () => {
 		const id = openMark.uid;
 		closeNote(false);
-		drafts.delete(id);
+		unsaved.delete(id);
 		commit({ kind: "remove", uid: id });
 	});
 	// Leaving the tab or the page within the save delay keeps the last words:
@@ -579,7 +556,7 @@
 	// Opens any fold around the highlight first, so the jump lands on it.
 	const jump = (item, list) => {
 		focused = item.m.uid;
-		for (let d = foldOf(item.r.startContainer); d; d = foldOf(item.r.startContainer)) d.open = true;
+		for (let d = item.r.startContainer.parentElement.closest("details"); d; d = d.parentElement && d.parentElement.closest("details")) d.open = true;
 		const top = item.r.getBoundingClientRect().top + scrollY;
 		scrollTo({ top: top - innerHeight / 3, behavior: "instant" });
 		paintFills();
@@ -609,7 +586,22 @@
 		}
 	}, { passive: true });
 	const TICK = 9; // px a tick's button takes, and the least gap between two
+	// A first click on a tick jumps there; a click on the one already landed
+	// on opens its note, the way in for a highlight inside a link. Its
+	// noted and current states are paintFills'.
+	const tick = (className, top, title, onClick) => {
+		const t = el("button", "marks-tick" + className);
+		t.type = "button";
+		t.style.top = top + "px";
+		t.title = title;
+		t.addEventListener("click", (event) => {
+			onClick();
+			if (event.detail) t.blur();
+		});
+		return t;
+	};
 	const renderTicks = () => {
+		if (!marks.length && !ticks.childElementCount) return;
 		// Beside a classic scrollbar, which takes a gutter; clear of an
 		// overlay one (the macOS default), which takes none and would paint
 		// over them.
@@ -629,43 +621,41 @@
 		for (const item of list) tops.push((last = Math.max(52 + (item.top / height) * (innerHeight - 64), last + TICK)));
 		let floor = innerHeight - 20 - lost.length * TICK;
 		for (let i = tops.length - 1; i >= 0; i--) floor = (tops[i] = Math.min(tops[i], floor)) - TICK;
-		ticks.replaceChildren(...list.map((item, i) => {
-			const t = el("button", "marks-tick" + (noteOf(item.m).trim() ? " noted" : ""));
-			t.type = "button";
-			t.dataset.uid = item.m.uid;
-			t.style.top = tops[i] + "px";
-			t.title = item.m.quote.length > 80 ? item.m.quote.slice(0, 79) + "…" : item.m.quote;
-			t.setAttribute("aria-label", "Go to highlight: " + t.title);
-			// A first click jumps there; a click on the one already landed on
-			// opens its note, the way in for a highlight inside a link.
-			t.addEventListener("click", (event) => {
-				const again = focused === item.m.uid && !openMark;
-				closeNote();
-				if (again) openNote(item.m);
-				else jump(item, list);
-				if (event.detail) t.blur();
-			});
-			return t;
-		}));
-		// Marks whose passage is no longer in the file: hollow ticks at the
-		// foot of the column. Clicking one opens its card, the only place
-		// one can be removed, so a reworded passage does not linger forever.
-		lost.forEach((m, i) => {
-			const t = el("button", "marks-tick gone");
-			t.type = "button";
-			t.style.top = innerHeight - 20 - i * TICK + "px";
-			t.title = "No longer in the file: " + (m.quote.length > 60 ? m.quote.slice(0, 59) + "…" : m.quote);
-			t.setAttribute("aria-label", t.title);
-			t.addEventListener("click", (event) => {
-				openNote(m);
-				if (event.detail) t.blur();
-			});
-			ticks.append(t);
-		});
-		for (const t of ticks.children) t.classList.toggle("current", t.dataset.uid === focused);
+		ticks.replaceChildren(
+			...list.map((item, i) => {
+				const t = tick("", tops[i], clip(item.m.quote, 80), () => {
+					const again = focused === item.m.uid && !openMark;
+					closeNote();
+					if (again) openNote(item.m);
+					else jump(item, list);
+				});
+				t.dataset.uid = item.m.uid;
+				t.setAttribute("aria-label", "Go to highlight: " + t.title);
+				return t;
+			}),
+			// The lost, hollow at the foot of the column. Clicking one opens
+			// its card, the only place one can be removed, so a reworded
+			// passage does not linger forever.
+			...lost.map((m, i) => {
+				const t = tick(" gone", innerHeight - 20 - i * TICK, "No longer in the file: " + clip(m.quote, 60), () => openNote(m));
+				t.setAttribute("aria-label", t.title);
+				return t;
+			}),
+		);
 	};
-	addEventListener("resize", renderTicks);
-	new ResizeObserver(renderTicks).observe(document.body);
+	// A resize and the body's resizing come together; laid out once a frame.
+	let layoutQueued = false;
+	const relayout = () => {
+		if (layoutQueued) return;
+		layoutQueued = true;
+		requestAnimationFrame(() => {
+			layoutQueued = false;
+			renderTicks();
+			paintFills();
+		});
+	};
+	addEventListener("resize", relayout);
+	new ResizeObserver(relayout).observe(document.body);
 
 	// ---------------------------------------------------------- Keys
 	// Not from a field, and not from a dialog: the image viewer closes on
@@ -696,8 +686,8 @@
 			.replace(/\/\//g, "\\/\\/")
 			.replace(/\bwww\./gi, (w) => w.slice(0, 3) + "\\.");
 	const exportMarkdown = () => {
-		const main = document.querySelector("main.prose");
-		const headings = main ? [...main.querySelectorAll("h1, h2, h3, h4, h5, h6")] : [];
+		const root = main();
+		const headings = root ? [...root.querySelectorAll("h1, h2, h3, h4, h5, h6")] : [];
 		const file = decodeURIComponent(location.pathname.split("/").pop());
 		const inFile = marks.filter((m) => live.has(m.uid))
 			.sort((a, b) => live.get(a.uid).compareBoundaryPoints(Range.START_TO_START, live.get(b.uid)));

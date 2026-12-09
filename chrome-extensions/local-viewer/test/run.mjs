@@ -1429,7 +1429,7 @@ const cases = {
 			// The same passage added from two tabs, under two uids: once.
 			const one = window.__store[KEY].find((m) => m.quote === "Parent item");
 			const count = window.__store[KEY].length;
-			await chrome.runtime.sendMessage({ type: "marks", op: { kind: "add", mark: { ...one, uid: "other-tab", note: "" } } });
+			await chrome.runtime.sendMessage({ type: "marks", op: { kind: "add", mark: { ...one, note: "", created: 1 } } });
 			const twinAcrossTabs = window.__store[KEY].length - count;
 			// A bare address in a quote is not a link once the export renders.
 			select(textRange("https://example.com/x", 0, 21)); key("h"); await wait(10);
@@ -1461,21 +1461,22 @@ const cases = {
 			await wait(10);
 			window.__release(); await wait(20);
 			const noRollback = { shownRemoved: !painted("lv-mark").concat(painted("lv-mark-current")).includes("Parent item"), added: painted("lv-mark").includes("word") };
-			// The same passage added by another tab first: this tab's note,
-			// typed on its own copy, lands on the one kept.
+			// The same passage added by another tab first (same place, same
+			// uid): this tab's note, typed on its own copy, lands on the one kept.
 			window.__holdMarks = true;
 			select(textRange("Visit", 0, 5)); key("h"); await wait(10);
 			window.__holdMarks = false;
 			const held = window.__release;
 			const twinOp = window.__store[KEY].slice(-1)[0];
-			window.__store[KEY] = window.__store[KEY].map((m) => (m.uid === twinOp.uid ? { ...m, uid: "first-tab", also: [twinOp.uid] } : m));
+			window.__store[KEY] = window.__store[KEY].map((m) => (m.uid === twinOp.uid ? { ...m, created: 1 } : m));
 			const ta6 = openOn("Visit");
 			ta6.value = "typed on the twin"; ta6.dispatchEvent(new Event("input", { bubbles: true }));
 			held(); await wait(10);
 			const cardKept = !document.querySelector(".marks-note").hidden && ta6.value === "typed on the twin";
 			key("Escape"); ta6.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
 			await wait(20);
-			const twinNote = (window.__store[KEY].find((m) => m.quote === "Visit") || {}).note;
+			const visit = window.__store[KEY].find((m) => m.quote === "Visit") || {};
+			const twinNote = visit.uid === self.marksStore.uid(visit) && visit.note;
 			select(textRange("//example.org/p", 0, 15)); key("h"); await wait(10);
 			window.__clip = [];
 			document.querySelector(".marks-corner button").click();

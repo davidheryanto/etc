@@ -131,7 +131,7 @@ const mark = (op, sender, sendResponse) => {
 		sendResponse(null);
 		return;
 	}
-	const key = "marks:" + url;
+	const key = self.marksStore.key(url);
 	const run = (chains.get(key) || Promise.resolve()).then(async () => {
 		const items = await chrome.storage.local.get(key);
 		const list = self.marksStore.apply(items[key], op);

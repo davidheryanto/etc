@@ -4,12 +4,28 @@
 // tab that asked is gone), and by marks.js, which shows a change at once
 // before the worker's answer arrives.
 //
-// Stored under "marks:<file URL without fragment>" as a list of
-// { uid, quote, prefix, suffix, start, note, created }. The uid names a mark
-// across tabs and reloads; start is its offset in the text when made, the
+// Stored under key(url) as a list of { uid, quote, prefix, suffix, start,
+// note, created }. start is the mark's offset in the text when made, the
 // last word between identical passages.
 (() => {
 	const str = (v) => (typeof v === "string" ? v : "");
+	const key = (url) => "marks:" + url.split("#")[0];
+	// A mark's uid comes from where it is: the same passage marked in two
+	// tabs before either heard of the other's gets the same uid, so it is
+	// stored once, and a note or a removal either tab sends lands on it.
+	// (Two marks cannot share a place: a highlight over another is refused.)
+	const uid = (m) => {
+		const s = JSON.stringify([m.quote, m.prefix, m.suffix, m.start]);
+		let a = 0xdeadbeef, b = 0x41c6ce57;
+		for (let i = 0; i < s.length; i++) {
+			const c = s.charCodeAt(i);
+			a = Math.imul(a ^ c, 2654435761);
+			b = Math.imul(b ^ c, 1597334677);
+		}
+		a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+		b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+		return "m:" + (b >>> 0).toString(36) + (a >>> 0).toString(36);
+	};
 	// Checked on the way in: a mark from before uids existed gets one every
 	// tab derives the same way.
 	const normal = (value) =>
@@ -23,27 +39,17 @@
 				start: Number.isFinite(m.start) ? m.start : 0,
 				note: str(m.note),
 				created: Number(m.created) || 0,
-				...(Array.isArray(m.also) && m.also.length ? { also: m.also.filter((u) => typeof u === "string") } : {}),
 			}));
-	// A mark answers to its own uid and to those of twins folded into it.
-	const is = (m, uid) => m.uid === uid || (m.also || []).includes(uid);
 	// { kind: "add", mark } | { kind: "remove", uid } | { kind: "note", uid, note }
 	const apply = (list, op) => {
 		list = normal(list);
-		if (!op) return list;
 		if (op.kind === "add") {
 			const [mark] = normal([op.mark]);
-			if (!mark || list.some((m) => is(m, mark.uid))) return list;
-			// The same passage marked in two tabs before either heard of the
-			// other's is kept once, answering to both uids, so a note or a
-			// removal the second tab sends for its own still lands.
-			const twin = list.find((m) => m.quote === mark.quote && m.prefix === mark.prefix && m.suffix === mark.suffix && m.start === mark.start);
-			if (twin) return list.map((m) => (m === twin ? { ...m, also: [...(m.also || []), mark.uid] } : m));
-			return [...list, mark];
+			return mark && !list.some((m) => m.uid === mark.uid) ? [...list, mark] : list;
 		}
-		if (op.kind === "remove") return list.filter((m) => !is(m, op.uid));
-		if (op.kind === "note") return list.map((m) => (is(m, op.uid) ? { ...m, note: str(op.note) } : m));
+		if (op.kind === "remove") return list.filter((m) => m.uid !== op.uid);
+		if (op.kind === "note") return list.map((m) => (m.uid === op.uid ? { ...m, note: str(op.note) } : m));
 		return list;
 	};
-	self.marksStore = { normal, apply, is };
+	self.marksStore = { key, uid, normal, apply };
 })();
