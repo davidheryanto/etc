@@ -169,6 +169,10 @@ const MARKS_SOURCE = [
 	"## Repeats", "",
 	"First, the same phrase appears here.", "",
 	"Later on, the same phrase comes back.", "",
+	"## Order", "",
+	"Left words and right words, then [the guide](https://example.com/guide) to read.", "",
+	"## Same", "",
+	...Array(6).fill("Same words here.").flatMap((l) => [l, ""]),
 ].join("\n");
 
 // Captions and table source notes, rendered by the extension (`captions`) and
@@ -1291,16 +1295,84 @@ const cases = {
 			document.querySelector("main p").dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
 			await wait(50);
 			const typingSafe = { ...afterEcho, closedByClick: document.querySelector(".marks-note").hidden, saved: window.__store[KEY].find((m) => m.quote === "the same phrase").note };
+			// Another tab adds a mark while a card is open here: closing the
+			// card untouched writes nothing, and a note typed then is set on
+			// the stored list, so the other tab's mark survives both.
+			let writes = 0;
+			const realSet = chrome.storage.local.set;
+			chrome.storage.local.set = (items) => { writes++; return realSet(items); };
+			const otherTab = (change) => { window.__store[KEY] = change(window.__store[KEY]); for (const f of window.__storeListeners) f({ [KEY]: { newValue: window.__store[KEY] } }, "local"); };
+			const openOn = (quote) => {
+				const r = [...CSS.highlights.get("lv-mark"), ...CSS.highlights.get("lv-mark-current")].find((x) => x.toString() === quote);
+				r.startContainer.parentElement.scrollIntoView({ block: "center" });
+				const b = r.getBoundingClientRect();
+				document.elementFromPoint(b.left + 4, b.top + b.height / 2).dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: b.left + 4, clientY: b.top + b.height / 2 }));
+				return document.querySelector(".marks-note textarea");
+			};
+			openOn("the same phrase");
+			otherTab((list) => [...list, { uid: "tab-b-1", quote: "Second paragraph", prefix: "", suffix: "", start: 0, note: "", created: 9 }]);
+			await wait(50);
+			document.querySelector(".marks-note .marks-text:last-child").click();
+			await wait(50);
+			const untouched = { writes, kept: window.__store[KEY].some((m) => m.uid === "tab-b-1") };
+			const ta2 = openOn("the same phrase");
+			otherTab((list) => [...list, { uid: "tab-b-2", quote: "Ties go", prefix: "", suffix: "", start: 0, note: "", created: 10 }]);
+			ta2.value = "Focus, again"; ta2.dispatchEvent(new Event("input", { bubbles: true }));
+			// Leaving the page inside the save delay still writes it.
+			dispatchEvent(new Event("pagehide"));
+			await wait(50);
+			const crossTab = { untouched, note: window.__store[KEY].find((m) => m.quote === "the same phrase").note, kept: ["tab-b-1", "tab-b-2"].every((u) => window.__store[KEY].some((m) => m.uid === u)) };
+			document.querySelector(".marks-note .marks-text:last-child").click();
+			chrome.storage.local.set = realSet;
+			// Remove, after another tab's change came in while the card was open.
+			openOn("the same phrase");
+			otherTab((list) => list.map((m) => (m.uid === "tab-b-2" ? { ...m, note: "from b" } : m)));
+			await wait(50);
+			document.querySelector(".marks-note .marks-text").click();
+			await wait(50);
+			const removedAfterIncoming = !window.__store[KEY].some((m) => m.quote === "the same phrase");
+			// A drag upward from inside one paragraph into the one above keeps
+			// to the paragraph it began in.
+			const back = getSelection(); back.removeAllRanges();
+			const rw = textRange("right words", 0, 11);
+			back.setBaseAndExtent(rw.endContainer, rw.endOffset, textRange("Later on", 0, 0).startContainer, 0);
+			key("h");
+			await wait(50);
+			const backward = window.__store[KEY].slice(-1)[0].quote;
+			// Two on one line, made right one first: ticks, and steps, go left
+			// to right.
+			select(textRange("appears here", 0, 12)); key("h"); await wait(50);
+			select(textRange("First, the", 0, 5)); key("h"); await wait(50);
+			const lineOrder = [...document.querySelectorAll(".marks-tick:not(.gone)")].map((t) => t.title).filter((t) => t === "First" || t === "appears here");
+			// Identical passages with identical context: the fourth of six
+			// keeps its own highlight.
+			select(textRange("Same words here.", 0, 16, 3)); key("h"); await wait(50);
+			const sameHl = [...CSS.highlights.get("lv-mark")].find((x) => x.toString() === "Same words here.");
+			const paras = [...document.querySelectorAll("main p")].filter((p) => p.textContent === "Same words here.");
+			const identical = paras.indexOf(sameHl.startContainer.parentElement.closest("p"));
+			// Inside a link: a click follows the link as ever; the tick opens it
+			// on a second click.
+			select(textRange("the guide", 0, 9)); key("h"); await wait(50);
+			const linkTick = [...document.querySelectorAll(".marks-tick:not(.gone)")].find((t) => t.title === "the guide");
+			linkTick.click(); linkTick.click();
+			const linkCard = !document.querySelector(".marks-note").hidden && document.querySelector(".marks-quote").textContent;
+			key("Escape");
+			document.querySelector(".marks-note textarea").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+			// A key the image viewer's dialog had is not the page's.
+			const dlg = document.createElement("dialog"); const inside = document.createElement("button"); dlg.append(inside); document.body.append(dlg);
+			inside.dispatchEvent(new KeyboardEvent("keydown", { key: "m", bubbles: true, cancelable: true }));
+			const dialogKey = document.documentElement.classList.contains("marking");
+			dlg.remove();
 			// A write that fails (the extension reloaded under the tab) shows
 			// nothing that would not be there next time.
 			chrome.storage.local.set = () => Promise.reject(new Error("Extension context invalidated."));
-			select(textRange("appears here", 0, 12));
+			select(textRange("Same words here.", 0, 16, 5));
 			key("h");
 			await wait(50);
-			const failed = { painted: painted("lv-mark").concat(painted("lv-mark-current")).includes("appears here"), said: document.querySelector(".marks-counter").textContent };
-			return { seededPainted, seededWhere, made, marking, afterMarker, opened, note, steps, ticks, rerendered, stored: storedAfterEdit, exported, goneBefore, goneCard, goneAfter, twin, typingSafe, failed };
+			const failed = { painted: painted("lv-mark").concat(painted("lv-mark-current")).filter((q) => q === "Same words here.").length > 1, said: document.querySelector(".marks-counter").textContent };
+			return { seededPainted, seededWhere, made, marking, afterMarker, opened, note, steps, ticks, rerendered, stored: storedAfterEdit, exported, goneBefore, goneCard, goneAfter, twin, typingSafe, crossTab, removedAfterIncoming, backward, lineOrder, identical, linkCard, dialogKey, failed };
 		}`,
-		check: ({ seededPainted, seededWhere, made, marking, afterMarker, opened, note, steps, ticks, rerendered, stored, exported, goneBefore, goneCard, goneAfter, twin, typingSafe, failed, errors }) => {
+		check: ({ seededPainted, seededWhere, made, marking, afterMarker, opened, note, steps, ticks, rerendered, stored, exported, goneBefore, goneCard, goneAfter, twin, typingSafe, crossTab, removedAfterIncoming, backward, lineOrder, identical, linkCard, dialogKey, failed, errors }) => {
 			assert.deepEqual(errors, []);
 			assert.deepEqual(seededPainted, ["the same phrase"], "only the mark still in the file is painted");
 			assert.equal(seededWhere, 0, "on the second occurrence, the one its context names");
@@ -1329,6 +1401,13 @@ const cases = {
 			assert.deepEqual(goneAfter, { ticks: 1, stored: ["the same phrase", "Ranking orders Shorts by score. Ties go to the newer one.", "pick these words"] });
 			assert.deepEqual(twin, { stored: 3, said: "Already highlighted" });
 			assert.deepEqual(typingSafe, { open: true, focus: true, closedByClick: true, saved: "Focus" }, "a stale echo leaves the note open; a click right after typing closes it, saved");
+			assert.deepEqual(crossTab, { untouched: { writes: 0, kept: true }, note: "Focus, again", kept: true }, "another tab's marks survive this tab's card");
+			assert.equal(removedAfterIncoming, true, "Remove finds its mark after an incoming change");
+			assert.match(backward, /^Left words and right words/, "an upward drag keeps the paragraph it began in");
+			assert.deepEqual(lineOrder, ["First", "appears here"], "two on one line go left to right");
+			assert.equal(identical, 3, "the fourth identical passage keeps its own highlight");
+			assert.equal(linkCard, "the guide");
+			assert.equal(dialogKey, false, "a key inside a dialog is not taken");
 			assert.deepEqual(failed, { painted: false, said: "Not saved: reload the page" });
 		},
 	},

@@ -10,15 +10,20 @@
 // Making one: a pen button by the theme button, or M, turns on marker mode,
 // in which every selection becomes a highlight; H highlights the current
 // selection once without it. A highlight snaps to whole words and stays in
-// one block (paragraph, item, cell), so a quote never glues two together.
-// Clicking a highlight opens its note, which saves as you type; Escape,
-// Cmd/Ctrl+Enter or a click elsewhere closes it.
+// the block (paragraph, item, cell) the selection began in, so a quote
+// never glues two together. Clicking a highlight opens its note, which
+// saves as you type; Escape, Cmd/Ctrl+Enter or a click elsewhere closes it.
 //
 // Painting: the CSS Custom Highlight API, so the rendered DOM is never
 // touched and nothing content.js builds has to know. A live re-render
 // replaces <main>; each mark is found again by its quote, with the words
-// either side to choose between repeats. One that is no longer there stays
-// stored and is listed at the end of the export, never silently dropped.
+// either side, then its old position, to choose between repeats. One that
+// is no longer there stays stored, with a hollow tick that opens its card,
+// and is listed at the end of the export: never silently dropped.
+//
+// Saving: each change is one operation (add, remove, set a note) applied
+// to the list as stored, one at a time, never this tab's copy written over
+// it, so two tabs on one file cannot erase each other's marks.
 //
 // Finding them: a tick per highlight on the window's right edge, and [ / ]
 // to step through them in order. Steps do not wrap: at either end the
@@ -31,10 +36,12 @@
 	if (!store) return;
 	const KEY = "marks:" + location.href.split("#")[0];
 
-	// { quote, prefix, suffix, note, created } as stored; id is per page.
+	// As stored: { uid, quote, prefix, suffix, start, note, created }. The
+	// uid names a mark across tabs and reloads; start is its offset in the
+	// text when made, the last word between identical passages.
 	let marks = [];
-	let nextId = 1;
-	const live = new Map(); // id → Range, for the marks found in this render
+	const live = new Map(); // uid → Range, for the marks found in this render
+	const byUid = (uid) => marks.find((m) => m.uid === uid);
 
 	// ---------------------------------------------------------- Text
 	// The text a reader sees in <main>, as one string over its text nodes.
@@ -78,27 +85,32 @@
 		return null;
 	};
 	// Every exact occurrence of the quote, scored by how much of the stored
-	// context matches on each side. No fuzzy matching: a passage that was
-	// reworded is reported as gone rather than guessed at.
+	// context matches on each side; between equals, the one nearest where
+	// the mark was made. No fuzzy matching: a passage that was reworded is
+	// reported as gone rather than guessed at.
 	const find = (m, nodes, text) => {
-		let best = -1, bestScore = -1;
+		let best = -1, bestScore = -1, bestGap = Infinity;
 		for (let i = text.indexOf(m.quote); i >= 0; i = text.indexOf(m.quote, i + 1)) {
 			const before = text.slice(Math.max(0, i - m.prefix.length), i);
 			const after = text.slice(i + m.quote.length, i + m.quote.length + m.suffix.length);
 			const score = (before === m.prefix) + (after === m.suffix);
-			if (score > bestScore) { best = i; bestScore = score; }
+			const gap = Math.abs(i - m.start);
+			if (score > bestScore || (score === bestScore && gap < bestGap)) { best = i; bestScore = score; bestGap = gap; }
 		}
 		return best < 0 ? null : rangeAt(best, best + m.quote.length, nodes);
 	};
 
 	// ---------------------------------------------------------- Paint
-	let focused = null; // id of the highlight [ or ] last landed on
+	let focused = null; // uid of the highlight [ or ] last landed on
 	const paint = () => {
-		const nodes = textNodes(), text = joined(nodes);
 		live.clear();
-		for (const m of marks) {
-			const r = find(m, nodes, text);
-			if (r) live.set(m.id, r);
+		// No walk over a long document for a reader who has no marks in it.
+		if (marks.length) {
+			const nodes = textNodes(), text = joined(nodes);
+			for (const m of marks) {
+				const r = find(m, nodes, text);
+				if (r) live.set(m.uid, r);
+			}
 		}
 		if (focused && !live.has(focused)) focused = null;
 		paintFills();
@@ -108,68 +120,105 @@
 	// The focused highlight is painted instead of the plain fill, not over
 	// it: stacked, the two darkened dark mode's to 4.7:1 against its text.
 	const paintFills = () => {
-		const ranges = (keep) => [...live].filter(([id]) => keep(id)).map(([, r]) => r);
-		const noted = new Set(marks.filter((m) => m.note.trim()).map((m) => m.id));
-		CSS.highlights.set("lv-mark", new Highlight(...ranges((id) => id !== focused)));
-		const current = new Highlight(...ranges((id) => id === focused));
+		const ranges = (keep) => [...live].filter(([uid]) => keep(uid)).map(([, r]) => r);
+		const noted = new Set(marks.filter((m) => m.note.trim()).map((m) => m.uid));
+		CSS.highlights.set("lv-mark", new Highlight(...ranges((uid) => uid !== focused)));
+		const current = new Highlight(...ranges((uid) => uid === focused));
 		current.priority = 1;
 		CSS.highlights.set("lv-mark-current", current);
-		CSS.highlights.set("lv-mark-noted", new Highlight(...ranges((id) => noted.has(id))));
-		for (const t of ticks.children) t.classList.toggle("current", +t.dataset.id === focused);
+		CSS.highlights.set("lv-mark-noted", new Highlight(...ranges((uid) => noted.has(uid))));
+		for (const t of ticks.children) t.classList.toggle("current", t.dataset.uid === focused);
 	};
 
 	// ---------------------------------------------------------- Storage
-	const shape = (list) => list.map(({ quote, prefix, suffix, note, created }) => ({ quote, prefix, suffix, note, created }));
-	const stored = () => shape(marks);
-	// Every value this tab wrote and has not yet heard back about. Keeping
-	// only the last one was not enough: a note typed across the save delay
-	// writes again before the first write's echo arrives, the echo then
-	// looked like another tab's change, and the card shut mid-sentence.
-	const echoes = new Set();
-	// Resolves false when the write failed, as it does once the extension
-	// was reloaded under this tab: the caller undoes what it showed, so the
-	// page never shows a mark that will not be there next time.
-	const save = async () => {
-		const value = stored();
-		echoes.add(JSON.stringify(value));
-		try {
-			if (value.length) await store.set({ [KEY]: value });
-			else await store.remove(KEY);
-			return true;
-		} catch (error) {
-			console.debug("local-viewer: highlights not saved —", String(error));
-			say("Not saved: reload the page");
-			return false;
+	const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
+	// Stored marks, checked: the value is this extension's own, but a mark
+	// from before uids existed gets one every tab derives the same way.
+	const normal = (value) =>
+		(Array.isArray(value) ? value : [])
+			.map((m) => ({
+				uid: String(m.uid || `legacy:${m.created || 0}:${m.quote}`),
+				quote: String(m.quote || ""),
+				prefix: String(m.prefix || ""),
+				suffix: String(m.suffix || ""),
+				start: Number.isFinite(m.start) ? m.start : 0,
+				note: String(m.note || ""),
+				created: m.created || 0,
+			}))
+			.filter((m) => m.quote);
+	const same = (a, b) => JSON.stringify(normal(a)) === JSON.stringify(normal(b));
+
+	// Take a list as this tab's marks. An open card stays bound to its mark
+	// by uid, and keeps what is in its box over what came in; a mark removed
+	// elsewhere shuts it.
+	const adopt = (value) => {
+		marks = normal(value);
+		if (openMark) {
+			const m = byUid(openMark.uid);
+			if (!m) closeNote(false);
+			else {
+				if (dirty) m.note = area.value;
+				openMark = m;
+			}
 		}
-	};
-	const load = (value) => {
-		marks = (Array.isArray(value) ? value : []).map((m) => ({
-			id: nextId++,
-			quote: String(m.quote || ""),
-			prefix: String(m.prefix || ""),
-			suffix: String(m.suffix || ""),
-			note: String(m.note || ""),
-			created: m.created || 0,
-		})).filter((m) => m.quote);
-	};
-	// Another tab on the same file: take its marks, unless this tab wrote
-	// them. Not while a note is open here: that would pull the card from
-	// under the reader's typing. Taken when it closes instead.
-	let incoming = null;
-	const takeIncoming = () => {
-		if (!incoming) return;
-		load(incoming.value);
-		incoming = null;
 		paint();
 	};
+
+	// Operations run one after another, each on the list as stored now.
+	// While any is queued, other tabs' changes wait: the list is read again
+	// once the queue empties, so an echo of an earlier write can never be
+	// taken for the latest state.
+	let queue = Promise.resolve();
+	let pending = 0;
+	let stale = false;
+	const settle = () => {
+		if (--pending || !stale) return;
+		stale = false;
+		store.get(KEY).then((items) => adopt(items && items[KEY]), () => {});
+	};
+	// The change is shown at once and undone if the write fails, as it does
+	// once the extension was reloaded under this tab, so the page never shows
+	// a mark that will not be there next time.
+	const commit = (change) => {
+		const before = marks;
+		marks = change(marks);
+		paint();
+		pending++;
+		const run = queue.then(async () => {
+			const items = await store.get(KEY);
+			const next = change(normal(items && items[KEY]));
+			if (next.length) await store.set({ [KEY]: next });
+			else await store.remove(KEY);
+			return next;
+		});
+		queue = run.then(() => {}, () => {});
+		return run.then(
+			(next) => {
+				if (pending === 1) adopt(next);
+				settle();
+				return true;
+			},
+			(error) => {
+				console.debug("local-viewer: highlights not saved —", String(error));
+				say("Not saved: reload the page");
+				marks = before;
+				adopt(marks);
+				settle();
+				return false;
+			},
+		);
+	};
+	// Another tab changed the file's marks, or this one's write echoes back.
+	// The list is read afresh rather than taken from the event, so an echo
+	// that arrives late cannot roll this tab back to an earlier state.
 	if (chrome.storage.onChanged) {
 		chrome.storage.onChanged.addListener((changes, area) => {
 			if (area !== "local" || !(KEY in changes)) return;
-			const value = changes[KEY].newValue || [];
-			const json = JSON.stringify(shape(value));
-			if (echoes.delete(json)) return;
-			incoming = { value };
-			if (!openMark) takeIncoming();
+			if (pending) { stale = true; return; }
+			store.get(KEY).then((items) => {
+				const value = items && items[KEY];
+				if (!pending && !same(value, marks)) adopt(value);
+			}, () => {});
 		});
 	}
 
@@ -182,15 +231,20 @@
 		const main = document.querySelector("main.prose");
 		return main && main.contains(r.commonAncestorContainer) ? r : null;
 	};
-	const create = async () => {
+	const create = () => {
 		const r = selectionRange();
 		if (!r) return;
-		// One block: a selection that runs on is cut at the end of the block
-		// it started in.
-		const startEl = r.startContainer.nodeType === 1 ? r.startContainer : r.startContainer.parentElement;
-		const block = startEl.closest(BLOCK);
+		// One block, the one the drag began in (the anchor; a range's start
+		// is only its earlier end): a selection that runs on is cut at that
+		// block's edge, whichever way it ran.
+		const anchor = getSelection().anchorNode;
+		const anchorEl = anchor && (anchor.nodeType === 1 ? anchor : anchor.parentElement);
+		const block = anchorEl && anchorEl.closest(BLOCK);
 		const range = r.cloneRange();
-		if (block && !block.contains(r.endContainer)) range.setEndAfter(block.lastChild || block);
+		if (block) {
+			if (!block.contains(range.startContainer)) range.setStart(block, 0);
+			if (!block.contains(range.endContainer)) range.setEnd(block, block.childNodes.length);
+		}
 		const nodes = textNodes(), text = joined(nodes);
 		const o = offsetsOf(range, nodes);
 		getSelection().removeAllRanges();
@@ -205,24 +259,20 @@
 		if (o.end <= o.start) return;
 		// Not over another highlight: twins would paint as one, and Remove
 		// would then seem to do nothing.
-		for (const r of live.values()) {
-			const x = offsetsOf(r, nodes);
-			if (x && x.start < o.end && o.start < x.end) return say("Already highlighted");
+		for (const x of live.values()) {
+			const at = offsetsOf(x, nodes);
+			if (at && at.start < o.end && o.start < at.end) return say("Already highlighted");
 		}
 		const m = {
-			id: nextId++,
+			uid: uid(),
 			quote: text.slice(o.start, o.end),
 			prefix: text.slice(Math.max(0, o.start - 32), o.start),
 			suffix: text.slice(o.end, o.end + 32),
+			start: o.start,
 			note: "",
 			created: Date.now(),
 		};
-		marks.push(m);
-		paint();
-		if (!(await save())) {
-			marks = marks.filter((x) => x !== m);
-			paint();
-		}
+		commit((list) => [...list, m]);
 	};
 
 	// ---------------------------------------------------------- UI
@@ -269,10 +319,12 @@
 	// A pointer click leaves no focus behind, or the button would show a
 	// focus ring at the next key press; a keyboard press keeps it.
 	pen.addEventListener("click", (event) => {
+		closeNote();
 		setMarking(!marking);
 		if (event.detail) pen.blur();
 	});
 	copyButton.addEventListener("click", (event) => {
+		closeNote();
 		if (event.detail) copyButton.blur();
 		navigator.clipboard.writeText(exportMarkdown()).then(() => flash(DONE, "Copied"), () => flash(COPY, "Copy failed"));
 	});
@@ -320,22 +372,25 @@
 	card.append(cardQuote, area, row);
 	ui.append(card);
 	let openMark = null;
+	let dirty = false; // the box holds text not yet written
 	const right = () => {
 		const main = document.querySelector("main.prose");
 		return main ? main.getBoundingClientRect().right : innerWidth;
 	};
 	// In the margin beside the highlight where there is room for it, else
-	// under the highlight.
+	// under it; for a mark no longer in the file, in the bottom right corner
+	// by its hollow tick.
 	const openNote = (m) => {
+		closeNote();
 		openMark = m;
+		dirty = false;
 		cardQuote.textContent = m.quote.length > 140 ? m.quote.slice(0, 139) + "…" : m.quote;
 		area.value = m.note;
-		const r = live.get(m.id);
+		const r = live.get(m.uid);
 		card.hidden = false;
 		const x = right() + 24;
 		const width = document.documentElement.clientWidth;
 		if (!r) {
-			// No longer in the file: by its tick, in the bottom right corner.
 			card.style.left = width - card.offsetWidth - 32 + scrollX + "px";
 			card.style.top = innerHeight - card.offsetHeight - 24 + scrollY + "px";
 		} else if (x + card.offsetWidth + 16 <= width) {
@@ -344,50 +399,61 @@
 			card.style.top = rect.top + scrollY - 8 + "px";
 		} else {
 			const rect = r.getBoundingClientRect();
-			card.style.left = Math.max(8, Math.min(rect.left, document.documentElement.clientWidth - card.offsetWidth - 8)) + scrollX + "px";
+			card.style.left = Math.max(8, Math.min(rect.left, width - card.offsetWidth - 8)) + scrollX + "px";
 			card.style.top = rect.bottom + scrollY + 8 + "px";
 		}
 		area.focus({ preventScroll: true });
 	};
-	const closeNote = () => {
+	let typing = 0;
+	// Writes the box's text, if it holds any not yet written. A card closed
+	// untouched writes nothing.
+	const flush = () => {
+		clearTimeout(typing);
+		if (!openMark || !dirty) return;
+		const id = openMark.uid, note = area.value;
+		dirty = false;
+		commit((list) => list.map((m) => (m.uid === id ? { ...m, note } : m))).then((ok) => {
+			if (!ok && openMark && openMark.uid === id) dirty = true;
+		});
+	};
+	const closeNote = (save = true) => {
+		if (!openMark) return;
+		if (save) flush();
+		clearTimeout(typing);
 		card.hidden = true;
 		openMark = null;
-		takeIncoming();
+		dirty = false;
 	};
-	let typing = 0;
 	area.addEventListener("input", () => {
 		if (!openMark) return;
+		const was = !!openMark.note.trim();
 		openMark.note = area.value;
-		paintFills();
-		renderTicks();
+		dirty = true;
+		// Only crossing between empty and not changes anything drawn.
+		if (was !== !!area.value.trim()) {
+			paintFills();
+			const t = [...ticks.children].find((x) => x.dataset.uid === openMark.uid);
+			if (t) t.classList.toggle("noted", !was);
+		}
 		clearTimeout(typing);
-		typing = setTimeout(save, 300);
+		typing = setTimeout(flush, 300);
 	});
 	area.addEventListener("keydown", (event) => {
 		if (event.key === "Escape" || (event.key === "Enter" && (event.metaKey || event.ctrlKey))) {
 			event.preventDefault();
 			event.stopPropagation();
-			clearTimeout(typing);
-			save();
 			closeNote();
 		}
 	});
-	done.addEventListener("click", () => {
-		clearTimeout(typing);
-		save();
-		closeNote();
+	done.addEventListener("click", () => closeNote());
+	remove.addEventListener("click", () => {
+		const id = openMark.uid;
+		closeNote(false);
+		commit((list) => list.filter((m) => m.uid !== id));
 	});
-	remove.addEventListener("click", async () => {
-		const m = openMark;
-		closeNote();
-		const before = marks;
-		marks = marks.filter((x) => x !== m);
-		paint();
-		if (!(await save())) {
-			marks = before;
-			paint();
-		}
-	});
+	// Leaving the tab or the page within the save delay keeps the last words.
+	document.addEventListener("visibilitychange", () => { if (document.hidden) flush(); });
+	addEventListener("pagehide", flush);
 
 	// The highlight under a point, if any.
 	const markAt = (x, y) => {
@@ -396,19 +462,19 @@
 		for (const [id, r] of live) {
 			try {
 				if (r.isPointInRange(pos.offsetNode, pos.offset) && !(pos.offsetNode === r.endContainer && pos.offset === r.endOffset)) {
-					return marks.find((m) => m.id === id);
+					return byUid(id);
 				}
 			} catch {}
 		}
 		return null;
 	};
 	// A plain click on highlighted text opens its note. A click that ends a
-	// drag, or lands on a link, a summary or a button, does what it always did.
+	// drag, or lands on a link, a summary or a button, does what it always
+	// did; a highlight there opens from its tick instead. The pen, the copy
+	// button and the ticks close a card themselves.
 	document.addEventListener("click", (event) => {
 		if (event.target.closest(".marks-ui")) return;
 		if (openMark) {
-			clearTimeout(typing);
-			save();
 			closeNote();
 			return;
 		}
@@ -430,23 +496,23 @@
 	const ticks = el("div", "marks-ticks");
 	ui.append(ticks);
 	// The marks found in this render that are on screen at all (a closed
-	// <details> has no box), top to bottom.
+	// <details> has no box), in document order.
 	const ordered = () =>
 		[...live]
-			.map(([id, r]) => ({ m: marks.find((x) => x.id === id), r, rect: r.getBoundingClientRect() }))
+			.map(([id, r]) => ({ m: byUid(id), r, rect: r.getBoundingClientRect() }))
 			.filter((x) => x.rect.height > 0)
-			.map((x) => ({ ...x, top: x.rect.top + scrollY }))
-			.sort((a, b) => a.top - b.top);
+			.sort((a, b) => a.r.compareBoundaryPoints(Range.START_TO_START, b.r))
+			.map((x) => ({ ...x, top: x.rect.top + scrollY }));
 	const jump = (item, list) => {
-		focused = item.m.id;
+		focused = item.m.uid;
 		scrollTo({ top: item.top - innerHeight / 3, behavior: "instant" });
 		paintFills();
-		say(`${list.findIndex((x) => x.m.id === item.m.id) + 1} / ${list.length}`);
+		say(`${list.findIndex((x) => x.m.uid === item.m.uid) + 1} / ${list.length}`);
 	};
 	const step = (dir) => {
 		const list = ordered();
 		if (!list.length) return;
-		const at = focused ? list.findIndex((x) => x.m.id === focused) : -1;
+		const at = focused ? list.findIndex((x) => x.m.uid === focused) : -1;
 		let target;
 		if (at >= 0) target = list[at + dir];
 		// Nothing landed on yet, or scrolled away from it: ] takes the first
@@ -477,13 +543,18 @@
 		ticks.replaceChildren(...list.map((item) => {
 			const t = el("button", "marks-tick" + (item.m.note.trim() ? " noted" : ""));
 			t.type = "button";
-			t.dataset.id = item.m.id;
+			t.dataset.uid = item.m.uid;
 			// Below the corner buttons, above the bottom edge.
 			t.style.top = 52 + (item.top / height) * (innerHeight - 64) + "px";
 			t.title = item.m.quote.length > 80 ? item.m.quote.slice(0, 79) + "…" : item.m.quote;
 			t.setAttribute("aria-label", "Go to highlight: " + t.title);
+			// A first click jumps there; a click on the one already landed on
+			// opens its note, the way in for a highlight inside a link.
 			t.addEventListener("click", (event) => {
-				jump(item, list);
+				const again = focused === item.m.uid && !openMark;
+				closeNote();
+				if (again) openNote(item.m);
+				else jump(item, list);
 				if (event.detail) t.blur();
 			});
 			return t;
@@ -491,7 +562,7 @@
 		// Marks whose passage is no longer in the file: hollow ticks at the
 		// foot of the column. Clicking one opens its card, the only place
 		// one can be removed, so a reworded passage does not linger forever.
-		marks.filter((m) => !live.has(m.id)).forEach((m, i) => {
+		marks.filter((m) => !live.has(m.uid)).forEach((m, i) => {
 			const t = el("button", "marks-tick gone");
 			t.type = "button";
 			t.style.top = innerHeight - 20 - i * 9 + "px";
@@ -503,15 +574,18 @@
 			});
 			ticks.append(t);
 		});
-		for (const t of ticks.children) t.classList.toggle("current", +t.dataset.id === focused);
+		for (const t of ticks.children) t.classList.toggle("current", t.dataset.uid === focused);
 	};
 	addEventListener("resize", renderTicks);
 	new ResizeObserver(renderTicks).observe(document.body);
 
 	// ---------------------------------------------------------- Keys
+	// Not from a field, and not from a dialog: the image viewer closes on
+	// any key without stopping it, and the key that closed it is not an
+	// instruction to the page behind.
 	document.addEventListener("keydown", (event) => {
 		if (event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented) return;
-		if (event.target.closest && event.target.closest("input, textarea, select, [contenteditable]")) return;
+		if (event.target.closest && event.target.closest("input, textarea, select, [contenteditable], dialog")) return;
 		if (event.key === "m" || event.key === "M") setMarking(!marking);
 		else if ((event.key === "h" || event.key === "H") && selectionRange()) create();
 		else if (event.key === "]" || event.key === "[") step(event.key === "]" ? 1 : -1);
@@ -528,9 +602,9 @@
 		const main = document.querySelector("main.prose");
 		const headings = main ? [...main.querySelectorAll("h1, h2, h3, h4, h5, h6")] : [];
 		const file = decodeURIComponent(location.pathname.split("/").pop());
-		const found = marks.filter((m) => live.has(m.id))
-			.sort((a, b) => live.get(a.id).compareBoundaryPoints(Range.START_TO_START, live.get(b.id)));
-		const gone = marks.filter((m) => !live.has(m.id));
+		const found = marks.filter((m) => live.has(m.uid))
+			.sort((a, b) => live.get(a.uid).compareBoundaryPoints(Range.START_TO_START, live.get(b.uid)));
+		const gone = marks.filter((m) => !live.has(m.uid));
 		const date = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 		const lines = [`# Highlights: ${document.title || file}`, "", `From \`${file}\`, ${date}.`];
 		const entry = (m) => {
@@ -539,7 +613,7 @@
 		};
 		let section;
 		for (const m of found) {
-			const r = live.get(m.id);
+			const r = live.get(m.uid);
 			const h = headings.filter((x) => r.comparePoint(x, 0) < 0).pop();
 			const name = h ? h.textContent.trim() : "";
 			if (name && name !== section) lines.push("", "## " + name);
@@ -556,8 +630,5 @@
 	// ---------------------------------------------------------- Start
 	// Every render replaces the body's children; find the marks again then.
 	new MutationObserver(paint).observe(document.body, { childList: true });
-	store.get(KEY).then((items) => {
-		load(items && items[KEY]);
-		paint();
-	}, () => {});
+	store.get(KEY).then((items) => adopt(items && items[KEY]), () => {});
 })();

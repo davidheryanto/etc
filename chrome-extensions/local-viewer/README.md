@@ -325,7 +325,9 @@ this file only, and come back when you open it again.
   elsewhere closes it. A highlight with a note is underlined. **Remove
   highlight** in the same card deletes it.
 - **Find:** each highlight has a tick on the window's right edge. Click a
-  tick to jump to its highlight. **]** and **[** step to the next and
+  tick to jump to its highlight, and click it again to open its note, which
+  is the way in for a highlight inside a link, where a click follows the
+  link. **]** and **[** step to the next and
   previous highlight; the one you land on is drawn stronger, and a counter
   in the corner shows where you are. The steps stop at the first and last
   highlight; they do not wrap around.
@@ -339,6 +341,9 @@ longer shown, but it is kept, and listed under **No longer in the file**
 when you copy. Such highlights appear as hollow ticks at the foot of the
 column; click one to read its note or remove it. Selecting over an existing
 highlight does not add a second one.
+
+Two tabs on the same file share its highlights; a change in one shows in
+the other, and neither overwrites the other's.
 
 Highlights are tied to the file's path. Renaming or moving the file, moving
 the extension's folder (Chrome derives an unpacked extension's identity from
