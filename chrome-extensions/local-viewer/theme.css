@@ -1398,6 +1398,240 @@ dialog.viewer .arrow.next::after {
 	}
 }
 
+/* Highlights and notes (marks.js). Painted with ::highlight(), so nothing
+   here styles the document's own elements. Contrast of text on the fill,
+   measured from screenshots: light 14.7:1, and 12.8:1 on the one [ or ]
+   landed on; dark 9.0:1 and 7.0:1, because dark mode also lifts the text
+   colour, which on its own gray stayed at 3.4:1 under the stronger fill.
+   The current fill replaces the plain one rather than stacking on it. */
+::highlight(lv-mark) {
+	background-color: light-dark(rgb(255 214 10 / 0.38), rgb(255 200 0 / 0.22));
+	color: light-dark(#1d1d1f, #f5f5f7);
+}
+
+::highlight(lv-mark-current) {
+	background-color: light-dark(rgb(255 200 0 / 0.6), rgb(255 200 0 / 0.34));
+	color: light-dark(#1d1d1f, #fff);
+}
+
+/* A highlight that carries a note is underlined too. */
+::highlight(lv-mark-noted) {
+	text-decoration: underline 1.5px light-dark(rgb(196 140 0), rgb(255 205 60));
+	text-underline-offset: 4px;
+}
+
+html.over-mark main {
+	cursor: pointer;
+}
+
+/* Marker mode: the selection takes the highlight's colour as it is drawn. */
+html.marking main ::selection {
+	background: light-dark(rgb(255 214 10 / 0.55), rgb(255 200 0 / 0.42));
+}
+
+/* Left of the theme picker, the same size and as quiet. */
+.marks-corner {
+	position: fixed;
+	top: 10px;
+	right: 48px;
+	z-index: 3;
+	display: flex;
+	gap: 4px;
+}
+
+.marks-button {
+	display: grid;
+	place-items: center;
+	width: 32px;
+	height: 32px;
+	padding: 0;
+	appearance: none;
+	border: 0;
+	border-radius: 8px;
+	background: none;
+	color: var(--text-secondary);
+	cursor: pointer;
+	opacity: 0.6;
+	transition: opacity 0.15s, background-color 0.15s;
+}
+
+.marks-button[hidden] {
+	display: none;
+}
+
+.marks-button:hover,
+.marks-button:focus-visible {
+	background: var(--surface-2);
+	color: var(--ink);
+	opacity: 1;
+	outline: 0;
+}
+
+.marks-pen[aria-pressed="true"] {
+	opacity: 1;
+	color: light-dark(rgb(160 115 0), rgb(255 205 60));
+	background: light-dark(rgb(255 214 10 / 0.25), rgb(255 200 0 / 0.18));
+}
+
+/* One tick per highlight, at its place in the document. A noted one is
+   longer; the one [ or ] landed on is longest and brightest. The button
+   is taller than its mark, for an easier click. */
+.marks-ticks {
+	position: fixed;
+	top: 0;
+	bottom: 0;
+	width: 14px;
+	pointer-events: none;
+	z-index: 3;
+}
+
+.marks-tick {
+	position: absolute;
+	right: 0;
+	width: 16px;
+	height: 9px;
+	margin-top: -4px;
+	padding: 0;
+	appearance: none;
+	border: 0;
+	background: none;
+	cursor: pointer;
+	pointer-events: auto;
+}
+
+.marks-tick::before {
+	content: "";
+	position: absolute;
+	right: 2px;
+	top: 3px;
+	width: 8px;
+	height: 3px;
+	border-radius: 2px;
+	background: light-dark(rgb(230 170 0), rgb(255 200 0));
+	opacity: 0.75;
+	transition: opacity 0.12s, width 0.12s;
+}
+
+.marks-tick.noted::before {
+	width: 11px;
+}
+
+.marks-tick:hover::before,
+.marks-tick:focus-visible::before,
+.marks-tick.current::before {
+	width: 14px;
+	opacity: 1;
+}
+
+.marks-tick:focus-visible {
+	outline: 0;
+}
+
+/* No longer in the file: hollow, at the foot of the column. */
+.marks-tick.gone::before {
+	box-sizing: border-box;
+	background: none;
+	border: 1px solid light-dark(rgb(230 170 0), rgb(255 200 0));
+	height: 4px;
+}
+
+.marks-tick.current::before {
+	top: 2.5px;
+	height: 4px;
+	background: light-dark(rgb(200 140 0), rgb(255 220 80));
+}
+
+.marks-counter {
+	position: fixed;
+	right: 30px;
+	bottom: 16px;
+	z-index: 3;
+	color: var(--text-secondary);
+	font: 400 12px/1 var(--sans);
+	letter-spacing: var(--track);
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 0.2s;
+}
+
+.marks-counter.show {
+	opacity: 1;
+}
+
+.marks-note {
+	position: absolute;
+	z-index: 4;
+	width: 260px;
+	padding: 10px;
+	border: 1px solid var(--rule);
+	border-radius: 10px;
+	background: var(--plane);
+	box-shadow: 0 8px 24px rgb(0 0 0 / 0.16);
+	font: 400 13px/1.4 var(--sans);
+	letter-spacing: var(--track);
+	color: var(--text-primary);
+}
+
+.marks-note[hidden] {
+	display: none;
+}
+
+.marks-quote {
+	margin-bottom: 8px;
+	padding-left: 8px;
+	border-left: 2px solid light-dark(rgb(255 200 0), rgb(255 205 60));
+	color: var(--text-secondary);
+	font-size: 12px;
+}
+
+.marks-note textarea {
+	box-sizing: border-box;
+	width: 100%;
+	padding: 6px 8px;
+	border: 0;
+	border-radius: 6px;
+	background: var(--canvas);
+	color: var(--ink);
+	font: inherit;
+	resize: vertical;
+	outline: 0;
+}
+
+.marks-row {
+	display: flex;
+	justify-content: space-between;
+	margin-top: 6px;
+}
+
+.marks-text {
+	padding: 2px 4px;
+	appearance: none;
+	border: 0;
+	background: none;
+	color: var(--text-secondary);
+	font: inherit;
+	font-size: 12px;
+	cursor: pointer;
+}
+
+.marks-text:hover,
+.marks-text:focus-visible {
+	color: var(--ink);
+	outline: 0;
+}
+
+.marks-text kbd {
+	margin-left: 4px;
+	font: inherit;
+	opacity: 0.6;
+}
+
+@media print {
+	.marks-ui {
+		display: none;
+	}
+}
+
 /* Table of contents — fixed left rail, built by content.js when the page
    has at least 3 h2/h3 headings. Hidden when the window is too narrow to
    hold it beside the prose. */

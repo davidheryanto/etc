@@ -309,6 +309,42 @@ line art on a transparent background is hard to see in dark mode.
 
 Dark mode needs Chrome 123 or later.
 
+## Highlights and notes
+
+In a Markdown document you can mark passages and keep notes on them for
+yourself. The file is never changed: highlights are stored in Chrome, for
+this file only, and come back when you open it again.
+
+- **Highlight:** press **M**, or click the pen beside the theme button, to
+  turn on marker mode. While it is on, every passage you select becomes a
+  highlight. To highlight one selection without turning the mode on, press
+  **H**. A highlight snaps to whole words and stays within one paragraph,
+  list item or table cell. Press **M** or **Esc** to leave marker mode.
+- **Note:** click a highlight to open its note in the margin. The note saves
+  as you type. **Esc**, **⌘↵** (**Ctrl+↵** on Windows and Linux) or a click
+  elsewhere closes it. A highlight with a note is underlined. **Remove
+  highlight** in the same card deletes it.
+- **Find:** each highlight has a tick on the window's right edge. Click a
+  tick to jump to its highlight. **]** and **[** step to the next and
+  previous highlight; the one you land on is drawn stronger, and a counter
+  in the corner shows where you are. The steps stop at the first and last
+  highlight; they do not wrap around.
+- **Copy:** the copy button beside the pen, shown once the document has
+  highlights, copies them as Markdown: each passage as a quote under its
+  section heading, with its note below it.
+
+When the file changes, each highlight is found again by its words and the
+words around it. A highlight whose passage was reworded or deleted is no
+longer shown, but it is kept, and listed under **No longer in the file**
+when you copy. Such highlights appear as hollow ticks at the foot of the
+column; click one to read its note or remove it. Selecting over an existing
+highlight does not add a second one.
+
+Highlights are tied to the file's path. Renaming or moving the file, moving
+the extension's folder (Chrome derives an unpacked extension's identity from
+it) or removing the extension loses them, and they stay on this computer. Copy
+them out to keep them.
+
 ## Email drafts
 
 A file ending in `.email.md` opens as a plain email preview for Gmail or
@@ -438,6 +474,7 @@ background-worker behavior, and live updates.
 | `email.css` | Email preview styles. |
 | `theme.css` | Main theme, light and dark, navigation rail, and wide-content layout. |
 | `theme.js` | Applies the saved light or dark choice before the page renders, and tells the other scripts when it changes. |
+| `marks.js` | Highlights and notes in Markdown: marker mode, the note card, the ticks and **[** / **]**, storage per file, and copying them as Markdown. |
 | `markdown-it.min.js` | Vendored markdown-it 15.0.1. |
 | `highlight.min.js` | Vendored highlight.js 11.11.1 common build. |
 | `mermaid.min.js` | Vendored Mermaid 12.2.0. Not a content script: added only to a page with a diagram. |
@@ -472,8 +509,10 @@ marks. The symbols file's character list is repeated in `content.js` and
 The extension is designed to open files that may not be trusted.
 
 - It runs only on supported local `file://` URLs, not on web pages.
-- It does not send file contents over the network. The only thing it stores is
-  the light or dark choice.
+- It does not send file contents over the network. It stores only the light
+  or dark choice and the highlights and notes you make, in Chrome's storage
+  for the extension. Highlights include the passages you marked, and stay
+  there until you remove them or the extension.
 - Remote images in local Markdown are changed to links before the page loads,
   or to their alt text when already inside a link, so opening a file cannot
   load a tracking image. The image viewer shows only

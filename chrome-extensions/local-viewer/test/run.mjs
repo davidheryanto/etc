@@ -155,10 +155,21 @@ const dump = async (url, width = 1200) => {
 
 // ---------------------------------------------------------------- Cases
 const fixture = (name) => readFileSync(join(HERE, "fixtures", name), "utf8");
-const MD = { scripts: ["markdown-it.min.js", "highlight.min.js", "details.js", "anchors.js", "images.js", "links.js", "breaks.js", "tables.js", "comments.js", "frontmatter.js", "image-viewer.js", "code-wrap.js", "mermaid.js", "content.js"], css: ["theme.css"] };
+const MD = { scripts: ["markdown-it.min.js", "highlight.min.js", "details.js", "anchors.js", "images.js", "links.js", "breaks.js", "tables.js", "comments.js", "frontmatter.js", "image-viewer.js", "code-wrap.js", "mermaid.js", "marks.js", "content.js"], css: ["theme.css"] };
 const EMAIL = { scripts: ["markdown-it.min.js", "comments.js", "frontmatter.js", "content.js"], css: ["email.css"] };
 const DATA = { scripts: ["json.js", "content.js"], css: ["theme.css", "json.css"] };
 const NB = { scripts: ["markdown-it.min.js", "highlight.min.js", "details.js", "anchors.js", "images.js", "links.js", "breaks.js", "tables.js", "comments.js", "notebook.js", "image-viewer.js", "mermaid.js", "content.js"], css: ["theme.css", "notebook.css"] };
+
+// The document the marks case highlights.
+const MARKS_SOURCE = [
+	"# Marks", "",
+	"## Ranking", "",
+	"Ranking orders Shorts by score. Ties go to the newer one.", "",
+	"Second paragraph, where you pick these words to mark.", "",
+	"## Repeats", "",
+	"First, the same phrase appears here.", "",
+	"Later on, the same phrase comes back.", "",
+].join("\n");
 
 // Captions and table source notes, rendered by the extension (`captions`) and
 // the exporter (`md2htmlCaptions`) and checked against one list, so the two
@@ -1171,6 +1182,157 @@ const cases = {
 	// Nothing after a link, of any kind, and nothing around its text: what
 	// markdown-it wrote inside a link is what the page shows. The browser's
 	// own focus ring is the keyboard's cue; theme.css must not take it away.
+	// Highlights (marks.js): stored per file, found again by quote and
+	// context after a live re-render, made from a selection with H or in
+	// marker mode, noted, stepped through with [ and ], and copied out.
+	marks: {
+		...MD,
+		path: "/marks.md",
+		source: MARKS_SOURCE,
+		sendMessage: "(m) => Promise.resolve(m && m.type === 'read' ? window.__next || null : null)",
+		probe: `async () => {
+			const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+			const KEY = "marks:" + location.href.split("#")[0];
+			const key = (k, extra = {}) => document.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true, ...extra }));
+			const textRange = (needle, from = 0, to = needle.length, nth = 0) => {
+				const w = document.createTreeWalker(document.querySelector("main"), NodeFilter.SHOW_TEXT);
+				for (let n; (n = w.nextNode());) {
+					const i = n.data.indexOf(needle);
+					if (i >= 0 && nth-- === 0) { const r = document.createRange(); r.setStart(n, i + from); r.setEnd(n, i + to); return r; }
+				}
+			};
+			const select = (r) => { const s = getSelection(); s.removeAllRanges(); s.addRange(r); };
+			const painted = (name) => [...(CSS.highlights.get(name) || [])].map((r) => r.toString());
+			const inPara = (name) => [...(CSS.highlights.get(name) || [])].map((r) => r.startContainer.parentElement.closest("p, li").dataset.n || r.startContainer.parentElement.closest("p, li").textContent.slice(0, 12));
+			// Another tab saved a mark on the second "the same phrase", told
+			// apart from the first only by the words before it.
+			const seeded = [{ quote: "the same phrase", prefix: "Later on, ", suffix: " comes back.", note: "", created: 1 },
+				{ quote: "Gone sentence", prefix: "", suffix: "", note: "old note", created: 2 }];
+			window.__store[KEY] = seeded;
+			for (const f of window.__storeListeners) f({ [KEY]: { newValue: seeded } }, "local");
+			await wait(50);
+			const seededPainted = painted("lv-mark");
+			const seededWhere = textRange("the same phrase", 0, 15, 1).compareBoundaryPoints(Range.START_TO_START, [...CSS.highlights.get("lv-mark")][0]);
+			// H on a selection that starts mid-word and runs into the next
+			// paragraph: snapped to the word, cut at its own paragraph's end.
+			const start = textRange("Ranking orders Shorts", 3, 3);
+			const end = textRange("Second paragraph", 6, 6);
+			const r = document.createRange(); r.setStart(start.startContainer, start.startOffset); r.setEnd(end.startContainer, end.startOffset);
+			select(r);
+			key("h");
+			await wait(50);
+			const made = window.__store[KEY].map((m) => m.quote);
+			// Marker mode: M, then a finished selection becomes a highlight.
+			key("m");
+			const marking = document.documentElement.classList.contains("marking") && document.querySelector(".marks-pen").getAttribute("aria-pressed");
+			select(textRange("pick these words", 0, 16));
+			document.querySelector("main p").dispatchEvent(new MouseEvent("mouseup", { bubbles: true, button: 0 }));
+			await wait(50);
+			key("Escape");
+			const afterMarker = { count: window.__store[KEY].length, marking: document.documentElement.classList.contains("marking") };
+			// A click on a highlight opens its note; Ctrl+Enter saves and shuts it.
+			const target = [...CSS.highlights.get("lv-mark")].find((x) => x.toString() === "pick these words");
+			target.startContainer.parentElement.scrollIntoView({ block: "center" });
+			await wait(50);
+			const box = target.getBoundingClientRect();
+			document.elementFromPoint(box.left + 4, box.top + box.height / 2).dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: box.left + 4, clientY: box.top + box.height / 2 }));
+			const card = document.querySelector(".marks-note");
+			const opened = !card.hidden && document.querySelector(".marks-quote").textContent;
+			const area = card.querySelector("textarea");
+			area.value = "check this"; area.dispatchEvent(new Event("input", { bubbles: true }));
+			area.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true, cancelable: true }));
+			await wait(50);
+			const note = { hidden: card.hidden, stored: window.__store[KEY].find((m) => m.quote === "pick these words").note, underlined: painted("lv-mark-noted") };
+			// [ and ]: in document order, the landed one painted as current,
+			// no wrap at the end.
+			scrollTo(0, 0);
+			const steps = [];
+			for (let i = 0; i < 4; i++) { key("]"); await wait(20); steps.push([painted("lv-mark-current").join(), document.querySelector(".marks-counter").textContent]); }
+			const ticks = document.querySelectorAll(".marks-tick:not(.gone)").length;
+			// A live re-render: one passage reworded, so it is reported, not lost.
+			window.__next = ${JSON.stringify(MARKS_SOURCE)}.replace("pick these words", "pick other words");
+			for (let i = 0; i < 60 && document.body.innerText.includes("pick these words"); i++) await wait(100);
+			await wait(100);
+			const rerendered = painted("lv-mark").concat(painted("lv-mark-current"));
+			document.querySelector(".marks-corner button").click();
+			for (let i = 0; i < 50 && !window.__clip.length; i++) await wait(20);
+			const exported = window.__clip[0] && window.__clip[0].text;
+			const storedAfterEdit = window.__store[KEY].length;
+			// The two no longer in the file: hollow ticks, each opening its
+			// card, where Remove deletes it for good.
+			const gone = () => document.querySelectorAll(".marks-tick.gone");
+			const goneBefore = gone().length;
+			gone()[0].click();
+			const goneCard = document.querySelector(".marks-quote").textContent;
+			document.querySelector(".marks-note .marks-text").click();
+			await wait(50);
+			const goneAfter = { ticks: gone().length, stored: window.__store[KEY].map((m) => m.quote) };
+			// Selecting over a highlight adds no twin.
+			select(textRange("Ranking orders Shorts", 0, 14));
+			key("h");
+			await wait(50);
+			const twin = { stored: window.__store[KEY].length, said: document.querySelector(".marks-counter").textContent };
+			// Typing a note: the echo of an earlier save, arriving after a later
+			// one, leaves the card open with the caret in it; a click outside,
+			// right after the last key, shuts it at once.
+			const sameRange = [...CSS.highlights.get("lv-mark"), ...CSS.highlights.get("lv-mark-current")].find((x) => x.toString() === "the same phrase");
+			const sb = sameRange.getBoundingClientRect();
+			document.elementFromPoint(sb.left + 4, sb.top + sb.height / 2).dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: sb.left + 4, clientY: sb.top + sb.height / 2 }));
+			const ta = document.querySelector(".marks-note textarea");
+			const echoes = [];
+			for (const t of ["F", "Fo", "Foc"]) {
+				ta.value = t; ta.dispatchEvent(new Event("input", { bubbles: true }));
+				await wait(350);
+				echoes.push(JSON.parse(JSON.stringify(window.__store[KEY])));
+			}
+			for (const f of window.__storeListeners) f({ [KEY]: { newValue: echoes[0] } }, "local");
+			const afterEcho = { open: !document.querySelector(".marks-note").hidden, focus: document.activeElement === ta };
+			ta.value = "Focus"; ta.dispatchEvent(new Event("input", { bubbles: true }));
+			document.querySelector("main p").dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+			await wait(50);
+			const typingSafe = { ...afterEcho, closedByClick: document.querySelector(".marks-note").hidden, saved: window.__store[KEY].find((m) => m.quote === "the same phrase").note };
+			// A write that fails (the extension reloaded under the tab) shows
+			// nothing that would not be there next time.
+			chrome.storage.local.set = () => Promise.reject(new Error("Extension context invalidated."));
+			select(textRange("appears here", 0, 12));
+			key("h");
+			await wait(50);
+			const failed = { painted: painted("lv-mark").concat(painted("lv-mark-current")).includes("appears here"), said: document.querySelector(".marks-counter").textContent };
+			return { seededPainted, seededWhere, made, marking, afterMarker, opened, note, steps, ticks, rerendered, stored: storedAfterEdit, exported, goneBefore, goneCard, goneAfter, twin, typingSafe, failed };
+		}`,
+		check: ({ seededPainted, seededWhere, made, marking, afterMarker, opened, note, steps, ticks, rerendered, stored, exported, goneBefore, goneCard, goneAfter, twin, typingSafe, failed, errors }) => {
+			assert.deepEqual(errors, []);
+			assert.deepEqual(seededPainted, ["the same phrase"], "only the mark still in the file is painted");
+			assert.equal(seededWhere, 0, "on the second occurrence, the one its context names");
+			assert.deepEqual(made, ["the same phrase", "Gone sentence", "Ranking orders Shorts by score. Ties go to the newer one."], "whole words, and cut at the end of its paragraph");
+			assert.equal(marking, "true");
+			assert.deepEqual(afterMarker, { count: 4, marking: false }, "marker mode made one; Escape left it");
+			assert.equal(opened, "pick these words");
+			assert.deepEqual(note, { hidden: true, stored: "check this", underlined: ["pick these words"] });
+			assert.deepEqual(steps, [
+				["Ranking orders Shorts by score. Ties go to the newer one.", "1 / 3"],
+				["pick these words", "2 / 3"],
+				["the same phrase", "3 / 3"],
+				["the same phrase", "3 / 3, last"],
+			]);
+			assert.equal(ticks, 3, "a tick for each highlight in the file");
+			assert.deepEqual(rerendered.sort(), ["Ranking orders Shorts by score. Ties go to the newer one.", "the same phrase"], "the reworded one is no longer painted");
+			assert.equal(stored, 4, "but it is still stored");
+			assert.match(exported, /^# Highlights: Marks\n\nFrom `marks\.md`, /);
+			assert.ok(exported.endsWith([
+				"## Ranking", "", "> Ranking orders Shorts by score. Ties go to the newer one.", "",
+				"## Repeats", "", "> the same phrase", "",
+				"## No longer in the file", "", "> Gone sentence", "", "old note", "", "> pick these words", "", "check this", "",
+			].join("\n")), exported);
+			assert.equal(goneBefore, 2, "a hollow tick for each mark no longer in the file");
+			assert.equal(goneCard, "Gone sentence");
+			assert.deepEqual(goneAfter, { ticks: 1, stored: ["the same phrase", "Ranking orders Shorts by score. Ties go to the newer one.", "pick these words"] });
+			assert.deepEqual(twin, { stored: 3, said: "Already highlighted" });
+			assert.deepEqual(typingSafe, { open: true, focus: true, closedByClick: true, saved: "Focus" }, "a stale echo leaves the note open; a click right after typing closes it, saved");
+			assert.deepEqual(failed, { painted: false, said: "Not saved: reload the page" });
+		},
+	},
+
 	marker: {
 		...MD,
 		path: "/links.md",

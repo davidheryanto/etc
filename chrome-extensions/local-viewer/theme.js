@@ -1,7 +1,7 @@
 // Light or dark (theme.css, "Graphite"). The page follows the OS until the
 // reader picks a side with the button content.js builds; the pick is kept
-// in chrome.storage.local, the one thing this extension stores, and every
-// open tab follows it. Runs at document_start, ahead of the renderers, so
+// in chrome.storage.local, and every open tab follows it. The only other
+// thing stored there is a document's highlights (marks.js). Runs at document_start, ahead of the renderers, so
 // the choice is on <html> before the first render paints where Chrome
 // answers in time. Not loaded for an email draft, which is always light,
 // nor carried by an export, which md2html.mjs pins light.

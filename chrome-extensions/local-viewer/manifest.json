@@ -2,7 +2,7 @@
 	"manifest_version": 3,
 	"name": "Local Viewer",
 	"version": "3.20.1",
-	"description": "Renders local .md, .ipynb, .json and .jsonl files as clean HTML and re-renders them as they change; *.email.md render plain and copy as clean email HTML. Light and dark. Runs only on file:// URLs; no network, and stores nothing but your theme choice.",
+	"description": "Renders local .md, .ipynb, .json and .jsonl files as clean HTML and re-renders them as they change; *.email.md render plain and copy as clean email HTML. Light and dark. Runs only on file:// URLs; no network, and stores only your theme choice and the highlights and notes you make.",
 	"homepage_url": "https://github.com/davidheryanto/etc/tree/main/chrome-extensions/local-viewer",
 	"icons": {
 		"16": "icons/16.png",
@@ -86,6 +86,7 @@
 				"image-viewer.js",
 				"code-wrap.js",
 				"mermaid.js",
+				"marks.js",
 				"content.js"
 			],
 			"css": [
