@@ -187,11 +187,13 @@ if (location.pathname === '/item' && document.querySelector('tr.athing.comtr')) 
   // label's baseline like a letter. Centring the full 24x24 box instead
   // floated the check 2px above the baseline (measured, 2026-12-09).
   // At 11px wide the check then fills Verdana 8pt's x-height and the
-  // arrows its cap height.
+  // arrows its cap height. The check is narrowed from Lucide's 16 units
+  // to the arrows' 14 with a steeper long stroke: at full width it read
+  // wide and flat beside them (17x12 vs 15x15 ink, measured 2026-12-10).
   const ICONS = {
     up: { h: 20, d: ['M12 19V5', 'm5 12 7-7 7 7'] },
     down: { h: 20, d: ['M12 5v14', 'm19 12-7 7-7-7'] },
-    check: { h: 18, d: ['M20 6 9 17l-5-5'] },
+    check: { h: 18, d: ['M18.5 6 9.5 17 5.5 13'] },
   };
   function icon(name) {
     const svg = document.createElementNS(SVG, 'svg');
