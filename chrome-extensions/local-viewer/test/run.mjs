@@ -155,7 +155,7 @@ const dump = async (url, width = 1200) => {
 
 // ---------------------------------------------------------------- Cases
 const fixture = (name) => readFileSync(join(HERE, "fixtures", name), "utf8");
-const MD = { scripts: ["markdown-it.min.js", "highlight.min.js", "details.js", "anchors.js", "images.js", "links.js", "breaks.js", "tables.js", "comments.js", "frontmatter.js", "image-viewer.js", "code-wrap.js", "mermaid.js", "marks.js", "content.js"], css: ["theme.css"] };
+const MD = { scripts: ["markdown-it.min.js", "highlight.min.js", "details.js", "anchors.js", "images.js", "links.js", "breaks.js", "tables.js", "comments.js", "frontmatter.js", "image-viewer.js", "code-wrap.js", "mermaid.js", "marks-store.js", "marks.js", "content.js"], css: ["theme.css"] };
 const EMAIL = { scripts: ["markdown-it.min.js", "comments.js", "frontmatter.js", "content.js"], css: ["email.css"] };
 const DATA = { scripts: ["json.js", "content.js"], css: ["theme.css", "json.css"] };
 const NB = { scripts: ["markdown-it.min.js", "highlight.min.js", "details.js", "anchors.js", "images.js", "links.js", "breaks.js", "tables.js", "comments.js", "notebook.js", "image-viewer.js", "mermaid.js", "content.js"], css: ["theme.css", "notebook.css"] };
@@ -173,6 +173,10 @@ const MARKS_SOURCE = [
 	"Left words and right words, then [the guide](https://example.com/guide) to read.", "",
 	"## Same", "",
 	...Array(6).fill("Same words here.").flatMap((l) => [l, ""]),
+	"## More", "",
+	"<details>", "<summary>Folded</summary>", "", "Folded words inside.", "", "</details>", "",
+	"- Parent item", "  - Child item", "",
+	"Literal `![alt](x.png) <b>` text.", "",
 ].join("\n");
 
 // Captions and table source notes, rendered by the extension (`captions`) and
@@ -1193,7 +1197,9 @@ const cases = {
 		...MD,
 		path: "/marks.md",
 		source: MARKS_SOURCE,
-		sendMessage: "(m) => Promise.resolve(m && m.type === 'read' ? window.__next || null : null)",
+		// worker.js for "marks", through the same marks-store.js it imports:
+		// applied to the stored list, the list answered, other tabs told.
+		sendMessage: "(m) => { if (m && m.type === 'read') return Promise.resolve(window.__next || null); if (!m || m.type !== 'marks') return Promise.resolve(null); window.__marksOps = (window.__marksOps || 0) + 1; if (window.__failMarks) return Promise.reject(new Error('Extension context invalidated.')); const key = 'marks:' + location.href.split('#')[0]; const list = self.marksStore.apply(window.__store[key], m.op); if (list.length) window.__store[key] = list; else delete window.__store[key]; setTimeout(() => { for (const f of window.__storeListeners) f({ [key]: { newValue: list } }, 'local'); }, 0); return Promise.resolve(list); }",
 		probe: `async () => {
 			const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 			const KEY = "marks:" + location.href.split("#")[0];
@@ -1214,7 +1220,7 @@ const cases = {
 				{ quote: "Gone sentence", prefix: "", suffix: "", note: "old note", created: 2 }];
 			window.__store[KEY] = seeded;
 			for (const f of window.__storeListeners) f({ [KEY]: { newValue: seeded } }, "local");
-			await wait(50);
+			await wait(10);
 			const seededPainted = painted("lv-mark");
 			const seededWhere = textRange("the same phrase", 0, 15, 1).compareBoundaryPoints(Range.START_TO_START, [...CSS.highlights.get("lv-mark")][0]);
 			// H on a selection that starts mid-word and runs into the next
@@ -1224,20 +1230,20 @@ const cases = {
 			const r = document.createRange(); r.setStart(start.startContainer, start.startOffset); r.setEnd(end.startContainer, end.startOffset);
 			select(r);
 			key("h");
-			await wait(50);
+			await wait(10);
 			const made = window.__store[KEY].map((m) => m.quote);
 			// Marker mode: M, then a finished selection becomes a highlight.
 			key("m");
 			const marking = document.documentElement.classList.contains("marking") && document.querySelector(".marks-pen").getAttribute("aria-pressed");
 			select(textRange("pick these words", 0, 16));
 			document.querySelector("main p").dispatchEvent(new MouseEvent("mouseup", { bubbles: true, button: 0 }));
-			await wait(50);
+			await wait(10);
 			key("Escape");
 			const afterMarker = { count: window.__store[KEY].length, marking: document.documentElement.classList.contains("marking") };
 			// A click on a highlight opens its note; Ctrl+Enter saves and shuts it.
 			const target = [...CSS.highlights.get("lv-mark")].find((x) => x.toString() === "pick these words");
 			target.startContainer.parentElement.scrollIntoView({ block: "center" });
-			await wait(50);
+			await wait(10);
 			const box = target.getBoundingClientRect();
 			document.elementFromPoint(box.left + 4, box.top + box.height / 2).dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: box.left + 4, clientY: box.top + box.height / 2 }));
 			const card = document.querySelector(".marks-note");
@@ -1245,7 +1251,7 @@ const cases = {
 			const area = card.querySelector("textarea");
 			area.value = "check this"; area.dispatchEvent(new Event("input", { bubbles: true }));
 			area.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true, cancelable: true }));
-			await wait(50);
+			await wait(10);
 			const note = { hidden: card.hidden, stored: window.__store[KEY].find((m) => m.quote === "pick these words").note, underlined: painted("lv-mark-noted") };
 			// [ and ]: in document order, the landed one painted as current,
 			// no wrap at the end.
@@ -1269,12 +1275,12 @@ const cases = {
 			gone()[0].click();
 			const goneCard = document.querySelector(".marks-quote").textContent;
 			document.querySelector(".marks-note .marks-text").click();
-			await wait(50);
+			await wait(10);
 			const goneAfter = { ticks: gone().length, stored: window.__store[KEY].map((m) => m.quote) };
 			// Selecting over a highlight adds no twin.
 			select(textRange("Ranking orders Shorts", 0, 14));
 			key("h");
-			await wait(50);
+			await wait(10);
 			const twin = { stored: window.__store[KEY].length, said: document.querySelector(".marks-counter").textContent };
 			// Typing a note: the echo of an earlier save, arriving after a later
 			// one, leaves the card open with the caret in it; a click outside,
@@ -1293,14 +1299,12 @@ const cases = {
 			const afterEcho = { open: !document.querySelector(".marks-note").hidden, focus: document.activeElement === ta };
 			ta.value = "Focus"; ta.dispatchEvent(new Event("input", { bubbles: true }));
 			document.querySelector("main p").dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
-			await wait(50);
+			await wait(10);
 			const typingSafe = { ...afterEcho, closedByClick: document.querySelector(".marks-note").hidden, saved: window.__store[KEY].find((m) => m.quote === "the same phrase").note };
 			// Another tab adds a mark while a card is open here: closing the
 			// card untouched writes nothing, and a note typed then is set on
 			// the stored list, so the other tab's mark survives both.
-			let writes = 0;
-			const realSet = chrome.storage.local.set;
-			chrome.storage.local.set = (items) => { writes++; return realSet(items); };
+			const opsBefore = window.__marksOps;
 			const otherTab = (change) => { window.__store[KEY] = change(window.__store[KEY]); for (const f of window.__storeListeners) f({ [KEY]: { newValue: window.__store[KEY] } }, "local"); };
 			const openOn = (quote) => {
 				const r = [...CSS.highlights.get("lv-mark"), ...CSS.highlights.get("lv-mark-current")].find((x) => x.toString() === quote);
@@ -1311,25 +1315,24 @@ const cases = {
 			};
 			openOn("the same phrase");
 			otherTab((list) => [...list, { uid: "tab-b-1", quote: "Second paragraph", prefix: "", suffix: "", start: 0, note: "", created: 9 }]);
-			await wait(50);
+			await wait(10);
 			document.querySelector(".marks-note .marks-text:last-child").click();
-			await wait(50);
-			const untouched = { writes, kept: window.__store[KEY].some((m) => m.uid === "tab-b-1") };
+			await wait(10);
+			const untouched = { writes: window.__marksOps - opsBefore, kept: window.__store[KEY].some((m) => m.uid === "tab-b-1") };
 			const ta2 = openOn("the same phrase");
 			otherTab((list) => [...list, { uid: "tab-b-2", quote: "Ties go", prefix: "", suffix: "", start: 0, note: "", created: 10 }]);
 			ta2.value = "Focus, again"; ta2.dispatchEvent(new Event("input", { bubbles: true }));
 			// Leaving the page inside the save delay still writes it.
 			dispatchEvent(new Event("pagehide"));
-			await wait(50);
+			await wait(10);
 			const crossTab = { untouched, note: window.__store[KEY].find((m) => m.quote === "the same phrase").note, kept: ["tab-b-1", "tab-b-2"].every((u) => window.__store[KEY].some((m) => m.uid === u)) };
 			document.querySelector(".marks-note .marks-text:last-child").click();
-			chrome.storage.local.set = realSet;
 			// Remove, after another tab's change came in while the card was open.
 			openOn("the same phrase");
 			otherTab((list) => list.map((m) => (m.uid === "tab-b-2" ? { ...m, note: "from b" } : m)));
-			await wait(50);
+			await wait(10);
 			document.querySelector(".marks-note .marks-text").click();
-			await wait(50);
+			await wait(10);
 			const removedAfterIncoming = !window.__store[KEY].some((m) => m.quote === "the same phrase");
 			// A drag upward from inside one paragraph into the one above keeps
 			// to the paragraph it began in.
@@ -1337,27 +1340,60 @@ const cases = {
 			const rw = textRange("right words", 0, 11);
 			back.setBaseAndExtent(rw.endContainer, rw.endOffset, textRange("Later on", 0, 0).startContainer, 0);
 			key("h");
-			await wait(50);
+			await wait(10);
 			const backward = window.__store[KEY].slice(-1)[0].quote;
 			// Two on one line, made right one first: ticks, and steps, go left
 			// to right.
-			select(textRange("appears here", 0, 12)); key("h"); await wait(50);
-			select(textRange("First, the", 0, 5)); key("h"); await wait(50);
+			select(textRange("appears here", 0, 12)); key("h"); await wait(10);
+			select(textRange("First, the", 0, 5)); key("h"); await wait(10);
 			const lineOrder = [...document.querySelectorAll(".marks-tick:not(.gone)")].map((t) => t.title).filter((t) => t === "First" || t === "appears here");
 			// Identical passages with identical context: the fourth of six
 			// keeps its own highlight.
-			select(textRange("Same words here.", 0, 16, 3)); key("h"); await wait(50);
+			select(textRange("Same words here.", 0, 16, 3)); key("h"); await wait(10);
 			const sameHl = [...CSS.highlights.get("lv-mark")].find((x) => x.toString() === "Same words here.");
 			const paras = [...document.querySelectorAll("main p")].filter((p) => p.textContent === "Same words here.");
 			const identical = paras.indexOf(sameHl.startContainer.parentElement.closest("p"));
 			// Inside a link: a click follows the link as ever; the tick opens it
 			// on a second click.
-			select(textRange("the guide", 0, 9)); key("h"); await wait(50);
+			select(textRange("the guide", 0, 9)); key("h"); await wait(10);
 			const linkTick = [...document.querySelectorAll(".marks-tick:not(.gone)")].find((t) => t.title === "the guide");
 			linkTick.click(); linkTick.click();
 			const linkCard = !document.querySelector(".marks-note").hidden && document.querySelector(".marks-quote").textContent;
 			key("Escape");
 			document.querySelector(".marks-note textarea").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+			// An untouched card shows another tab's edit to its note; a box
+			// with words not yet written keeps them.
+			const ta3 = openOn("First");
+			otherTab((list) => list.map((m) => (m.quote === "First" ? { ...m, note: "from b" } : m)));
+			await wait(10);
+			const refreshed = ta3.value;
+			// Esc from one of the card's buttons closes it too.
+			document.querySelector(".marks-note .marks-text").focus();
+			document.querySelector(".marks-note .marks-text").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+			const escFromButton = document.querySelector(".marks-note").hidden;
+			// Two on one line: ticks that do not cover each other.
+			const tops = [...document.querySelectorAll(".marks-tick:not(.gone)")].filter((t) => t.title === "First" || t.title === "appears here").map((t) => parseFloat(t.style.top));
+			const apart = Math.abs(tops[0] - tops[1]) >= 9;
+			// In a <details> folded after it was marked: still a tick, and a
+			// jump opens the fold.
+			const det = document.querySelector("main details"); det.open = true; await wait(20);
+			select(textRange("Folded words", 0, 12)); key("h"); await wait(10);
+			det.open = false; await wait(10);
+			const foldTick = [...document.querySelectorAll(".marks-tick:not(.gone)")].find((t) => t.title === "Folded words");
+			foldTick && foldTick.click();
+			const fold = { tick: !!foldTick, opened: det.open };
+			// A nested list: dragged from the parent item into the child, only
+			// the parent's own words.
+			const pi = textRange("Parent item", 0, 11), ci = textRange("Child item", 0, 10);
+			getSelection().setBaseAndExtent(pi.startContainer, pi.startOffset, ci.endContainer, ci.endOffset);
+			key("h"); await wait(10);
+			const nested = window.__store[KEY].slice(-1)[0].quote;
+			// The document's text goes into the export as text.
+			select(textRange("![alt](x.png) <b>", 0, 17)); key("h"); await wait(10);
+			window.__clip = [];
+			document.querySelector(".marks-corner button").click();
+			for (let i = 0; i < 50 && !window.__clip.length; i++) await wait(20);
+			const literalOut = window.__clip[0] && window.__clip[0].text.split("\\n").find((l) => l.includes("alt"));
 			// A key the image viewer's dialog had is not the page's.
 			const dlg = document.createElement("dialog"); const inside = document.createElement("button"); dlg.append(inside); document.body.append(dlg);
 			inside.dispatchEvent(new KeyboardEvent("keydown", { key: "m", bubbles: true, cancelable: true }));
@@ -1365,14 +1401,20 @@ const cases = {
 			dlg.remove();
 			// A write that fails (the extension reloaded under the tab) shows
 			// nothing that would not be there next time.
-			chrome.storage.local.set = () => Promise.reject(new Error("Extension context invalidated."));
+			window.__failMarks = true;
 			select(textRange("Same words here.", 0, 16, 5));
 			key("h");
-			await wait(50);
+			await wait(10);
+			const ta4 = openOn("First");
+			ta4.value = "draft words"; ta4.dispatchEvent(new Event("input", { bubbles: true }));
+			document.querySelector(".marks-note .marks-text:last-child").click();
+			await wait(10);
+			const draftKept = { stored: window.__store[KEY].find((m) => m.quote === "First").note, reopened: openOn("First").value };
+			key("Escape");
 			const failed = { painted: painted("lv-mark").concat(painted("lv-mark-current")).filter((q) => q === "Same words here.").length > 1, said: document.querySelector(".marks-counter").textContent };
-			return { seededPainted, seededWhere, made, marking, afterMarker, opened, note, steps, ticks, rerendered, stored: storedAfterEdit, exported, goneBefore, goneCard, goneAfter, twin, typingSafe, crossTab, removedAfterIncoming, backward, lineOrder, identical, linkCard, dialogKey, failed };
+			return { seededPainted, seededWhere, made, marking, afterMarker, opened, note, steps, ticks, rerendered, stored: storedAfterEdit, exported, goneBefore, goneCard, goneAfter, twin, typingSafe, crossTab, removedAfterIncoming, backward, lineOrder, identical, linkCard, dialogKey, refreshed, escFromButton, apart, fold, nested, literalOut, draftKept, failed };
 		}`,
-		check: ({ seededPainted, seededWhere, made, marking, afterMarker, opened, note, steps, ticks, rerendered, stored, exported, goneBefore, goneCard, goneAfter, twin, typingSafe, crossTab, removedAfterIncoming, backward, lineOrder, identical, linkCard, dialogKey, failed, errors }) => {
+		check: ({ seededPainted, seededWhere, made, marking, afterMarker, opened, note, steps, ticks, rerendered, stored, exported, goneBefore, goneCard, goneAfter, twin, typingSafe, crossTab, removedAfterIncoming, backward, lineOrder, identical, linkCard, dialogKey, refreshed, escFromButton, apart, fold, nested, literalOut, draftKept, failed, errors }) => {
 			assert.deepEqual(errors, []);
 			assert.deepEqual(seededPainted, ["the same phrase"], "only the mark still in the file is painted");
 			assert.equal(seededWhere, 0, "on the second occurrence, the one its context names");
@@ -1408,6 +1450,13 @@ const cases = {
 			assert.equal(identical, 3, "the fourth identical passage keeps its own highlight");
 			assert.equal(linkCard, "the guide");
 			assert.equal(dialogKey, false, "a key inside a dialog is not taken");
+			assert.equal(refreshed, "from b", "an untouched card shows another tab's edit");
+			assert.equal(escFromButton, true, "Esc from a card button closes it");
+			assert.equal(apart, true, "ticks on one line do not cover each other");
+			assert.deepEqual(fold, { tick: true, opened: true }, "a folded highlight keeps its tick, and the jump opens the fold");
+			assert.equal(nested, "Parent item", "a nested item's words are not the parent's");
+			assert.equal(literalOut, "> !\\[alt\\](x.png) \\<b>", "the document's text is escaped in the export");
+			assert.deepEqual(draftKept, { stored: "from b", reopened: "draft words" }, "a failed note write keeps the draft, not the stored note");
 			assert.deepEqual(failed, { painted: false, said: "Not saved: reload the page" });
 		},
 	},

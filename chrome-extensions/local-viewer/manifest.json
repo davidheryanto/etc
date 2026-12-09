@@ -86,6 +86,7 @@
 				"image-viewer.js",
 				"code-wrap.js",
 				"mermaid.js",
+				"marks-store.js",
 				"marks.js",
 				"content.js"
 			],

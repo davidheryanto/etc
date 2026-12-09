@@ -471,7 +471,7 @@ background-worker behavior, and live updates.
 | `image-viewer.js` | Opens a shrunken image at its natural size on click, with its caption, and steps through the images beside it. Shared with the HTML exporter. |
 | `code-wrap.js` | Adds the button that wraps long lines in every code block on the page. Shared with the HTML exporter. |
 | `mermaid.js` | Draws `mermaid` fences as diagrams. Shared with the HTML exporter. |
-| `worker.js` | Reads the current tab's local file when asked by `content.js`, and adds Mermaid to a page with a diagram. |
+| `worker.js` | Reads the current tab's local file when asked by `content.js`, adds Mermaid to a page with a diagram, and writes a document's highlights, one change at a time per file. |
 | `notebook.js` | Renders notebooks and safely inserts notebook output. Shared with the HTML exporter. |
 | `notebook.css` | Notebook layout and styles. |
 | `json.js` | Builds the JSON tree, search, summaries, copy actions, and refresh state. |
@@ -479,7 +479,8 @@ background-worker behavior, and live updates.
 | `email.css` | Email preview styles. |
 | `theme.css` | Main theme, light and dark, navigation rail, and wide-content layout. |
 | `theme.js` | Applies the saved light or dark choice before the page renders, and tells the other scripts when it changes. |
-| `marks.js` | Highlights and notes in Markdown: marker mode, the note card, the ticks and **[** / **]**, storage per file, and copying them as Markdown. |
+| `marks.js` | Highlights and notes in Markdown: marker mode, the note card, the ticks and **[** / **]**, and copying them as Markdown. |
+| `marks-store.js` | The stored form of a document's highlights and the three changes made to them; shared by `marks.js` and `worker.js`. |
 | `markdown-it.min.js` | Vendored markdown-it 15.0.1. |
 | `highlight.min.js` | Vendored highlight.js 11.11.1 common build. |
 | `mermaid.min.js` | Vendored Mermaid 12.2.0. Not a content script: added only to a page with a diagram. |

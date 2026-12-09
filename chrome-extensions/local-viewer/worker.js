@@ -1,7 +1,8 @@
 // The main job of this worker: read the markdown file a tab already has open
 // and hand the text back, so the content script can re-render without a
-// reload. The other is at the bottom: putting Mermaid into a tab that has a
-// diagram to draw. Nothing else lives here — no stored state, and no timer but the
+// reload. The others are at the bottom: putting Mermaid into a tab that has a
+// diagram to draw, and writing a document's highlights. Nothing else lives
+// here — no stored state, and no timer but the
 // one-off hold at start-up below — so Chrome is free to unload it between
 // reads and the content script's loop is the only clock. The URL is taken from the sender, which Chrome fills in from
 // the tab and a message cannot forge; the message body carries no URL at
@@ -40,9 +41,12 @@ const tabs = new Map(); // "tabId url" → { lastRead, lastOk, failing }
 
 const seconds = (ms) => (ms / 1000).toFixed(1) + " s";
 
+importScripts("marks-store.js");
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 	if (!message || !sender.tab || !sender.url) return;
 	if (message.type === "mermaid") return inject(sender, sendResponse);
+	if (message.type === "marks") return mark(message.op, sender, sendResponse);
 	if (message.type !== "read") return;
 	const url = sender.url.split("#")[0];
 	if (!/^file:\/\/\/.*\.(md|markdown|ipynb|json|jsonl)$/i.test(url)) {
@@ -108,6 +112,41 @@ const inject = (sender, sendResponse) => {
 		(error) => {
 			console.error(`local-viewer could not load Mermaid: ${error}, ${url}`);
 			sendResponse(false);
+		},
+	);
+	return true;
+};
+
+// A document's highlights (marks.js): every change comes here, for the
+// sender's own file only (from the sender, as for a read), and is applied to
+// the list as stored, one change at a time per file. Two tabs on one file
+// each reading the list and writing it back would lose one tab's change
+// when the two overlap; here they queue. And a change sent as a tab closes
+// is still written: the work no longer depends on the page being there.
+// Answers with the list as written, or null if it could not be.
+const chains = new Map(); // storage key → the last change queued for it
+const mark = (op, sender, sendResponse) => {
+	const url = sender.url.split("#")[0];
+	if (!/^file:\/\/\/.*\.(md|markdown)$/i.test(url) || /\.email\.md$/i.test(url)) {
+		sendResponse(null);
+		return;
+	}
+	const key = "marks:" + url;
+	const run = (chains.get(key) || Promise.resolve()).then(async () => {
+		const items = await chrome.storage.local.get(key);
+		const list = self.marksStore.apply(items[key], op);
+		if (list.length) await chrome.storage.local.set({ [key]: list });
+		else await chrome.storage.local.remove(key);
+		return list;
+	});
+	const tail = run.then(() => {}, () => {});
+	chains.set(key, tail);
+	tail.then(() => { if (chains.get(key) === tail) chains.delete(key); });
+	run.then(
+		(list) => sendResponse(list),
+		(error) => {
+			console.error(`local-viewer could not save highlights: ${error}, ${url}`);
+			sendResponse(null);
 		},
 	);
 	return true;
