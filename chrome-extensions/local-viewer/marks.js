@@ -49,7 +49,8 @@
 	// The text a reader sees in <main>, as one string over its text nodes.
 	// Controls the viewer adds are not text: a copy button's label or a
 	// diagram's SVG labels would otherwise land inside a quote.
-	const SKIP = "button, .copy, svg, .toc, script, style, .marks-ui";
+	// Nor is a drawn diagram's source, which stays in the page hidden.
+	const SKIP = "button, .copy, svg, .toc, script, style, .marks-ui, .diagram > pre";
 	const textNodes = () => {
 		const main = document.querySelector("main.prose");
 		if (!main) return [];
@@ -86,16 +87,24 @@
 		}
 		return null;
 	};
-	// Every exact occurrence of the quote, scored by how much of the stored
-	// context matches on each side; between equals, the one nearest where
-	// the mark was made. No fuzzy matching: a passage that was reworded is
-	// reported as gone rather than guessed at.
+	// Every exact occurrence of the quote, scored by how many characters of
+	// the stored context still adjoin it on each side, so a passage whose
+	// neighbourhood changed by a letter still beats an unrelated repeat;
+	// between equals, the one nearest where the mark was made. The quote
+	// itself must match exactly: a passage that was reworded is reported as
+	// gone rather than guessed at.
+	const agree = (a, b, fromEnd) => {
+		let n = 0;
+		const len = Math.min(a.length, b.length);
+		while (n < len && (fromEnd ? a[a.length - 1 - n] === b[b.length - 1 - n] : a[n] === b[n])) n++;
+		return n;
+	};
 	const find = (m, text) => {
 		let best = -1, bestScore = -1, bestGap = Infinity;
 		for (let i = text.indexOf(m.quote); i >= 0; i = text.indexOf(m.quote, i + 1)) {
 			const before = text.slice(Math.max(0, i - m.prefix.length), i);
 			const after = text.slice(i + m.quote.length, i + m.quote.length + m.suffix.length);
-			const score = (before === m.prefix) + (after === m.suffix);
+			const score = agree(before, m.prefix, true) + agree(after, m.suffix, false);
 			const gap = Math.abs(i - m.start);
 			if (score > bestScore || (score === bestScore && gap < bestGap)) { best = i; bestScore = score; bestGap = gap; }
 		}
@@ -147,42 +156,41 @@
 	};
 
 	// ---------------------------------------------------------- Storage
-	const same = (a, b) => JSON.stringify(normal(a)) === JSON.stringify(normal(b));
-	// Take a list as this tab's marks. An open card stays bound to its mark
-	// by uid: untouched, it shows the note as it now stands; with words not
-	// yet written, it keeps them. A mark removed elsewhere shuts it.
-	const adopt = (value) => {
-		marks = normal(value);
+	// This tab's marks are always the list last known stored, with the
+	// changes still on their way applied over it: so a change that fails is
+	// dropped alone, without restoring or losing any other, and a list read
+	// from storage mid-flight still shows them.
+	let confirmed = [];
+	const outstanding = [];
+	// An open card stays bound to its mark by uid: untouched, with no note
+	// of its own on the way, it shows the note as it now stands; otherwise
+	// it keeps what is in the box. A mark removed elsewhere shuts it.
+	const rebuild = () => {
+		marks = outstanding.reduce(apply, confirmed);
 		if (openMark) {
 			const m = byUid(openMark.uid);
 			if (!m) closeNote(false);
 			else {
 				openMark = m;
-				if (!dirty && area.value !== m.note) area.value = m.note;
+				const sending = outstanding.some((op) => op.kind === "note" && op.uid === m.uid);
+				if (!dirty && !sending && area.value !== m.note) area.value = m.note;
 			}
 		}
 		paint();
 	};
-	// While a change is on its way, other tabs' changes wait: the list is
-	// read again once none is, so an echo of an earlier write can never be
-	// taken for the latest state.
-	let pending = 0;
-	let stale = false;
-	const reread = () => store.get(KEY).then((items) => { if (!pending) adopt(items && items[KEY]); }, () => {});
-	const settle = () => {
-		if (--pending || !stale) return;
-		stale = false;
-		reread();
-	};
+	const reread = () => store.get(KEY).then((items) => {
+		confirmed = normal(items && items[KEY]);
+		rebuild();
+	}, () => {});
 	// Sent at once, inside the caller's event, so a change made as the page
 	// closes leaves before it does. Resolves false if it was not written, as
 	// once the extension was reloaded under this tab: the change is undone,
 	// so the page never shows a mark that will not be there next time.
-	const commit = (op) => {
-		const before = marks;
-		marks = apply(marks, op);
-		paint();
-		pending++;
+	// onFail runs before the page is redrawn without the change.
+	const commit = (op, onFail) => {
+		outstanding.push(op);
+		rebuild();
+		const done = () => outstanding.splice(outstanding.indexOf(op), 1);
 		let sent;
 		try {
 			sent = chrome.runtime.sendMessage({ type: "marks", op });
@@ -196,15 +204,17 @@
 			})
 			.then(
 				(list) => {
-					if (pending === 1) adopt(list);
-					settle();
+					done();
+					confirmed = normal(list);
+					rebuild();
 					return true;
 				},
 				(error) => {
 					console.debug("local-viewer: highlights not saved —", String(error));
 					say("Not saved: reload the page");
-					adopt(before);
-					settle();
+					done();
+					if (onFail) onFail();
+					rebuild();
 					return false;
 				},
 			);
@@ -214,12 +224,7 @@
 	// that arrives late cannot roll this tab back to an earlier state.
 	if (chrome.storage.onChanged) {
 		chrome.storage.onChanged.addListener((changes, area) => {
-			if (area !== "local" || !(KEY in changes)) return;
-			if (pending) stale = true;
-			else store.get(KEY).then((items) => {
-				const value = items && items[KEY];
-				if (!pending && !same(value, marks)) adopt(value);
-			}, () => {});
+			if (area === "local" && KEY in changes) reread();
 		});
 	}
 
@@ -263,9 +268,14 @@
 		while (o.end > o.start && /\s/.test(text[o.end - 1])) o.end--;
 		// Whole words, as an e-reader does: a quick drag that starts or ends
 		// mid-word would otherwise keep "maining places across lan".
+		// Within the run of text each end is in: two runs side by side in the
+		// joined text may have an image, or a break, between them on screen.
 		const word = /[\p{L}\p{N}'’_-]/u;
-		while (o.start > 0 && word.test(text[o.start - 1]) && word.test(text[o.start])) o.start--;
-		while (o.end < text.length && word.test(text[o.end]) && word.test(text[o.end - 1])) o.end++;
+		const runAt = (i) => nodes.find((x) => i >= x.base && i < x.base + x.node.data.length);
+		const first = runAt(o.start), last = runAt(o.end - 1);
+		const lo = first ? first.base : 0, hi = last ? last.base + last.node.data.length : text.length;
+		while (o.start > lo && word.test(text[o.start - 1]) && word.test(text[o.start])) o.start--;
+		while (o.end < hi && word.test(text[o.end]) && word.test(text[o.end - 1])) o.end++;
 		if (o.end <= o.start) return;
 		// Not over another highlight: twins would paint as one, and Remove
 		// would then seem to do nothing.
@@ -428,13 +438,13 @@
 		if (!openMark || !dirty) return;
 		const id = openMark.uid, note = area.value;
 		dirty = false;
-		commit({ kind: "note", uid: id, note }).then((ok) => {
-			if (ok) drafts.delete(id);
-			else {
-				drafts.set(id, note);
-				if (openMark && openMark.uid === id) dirty = true;
-			}
-		});
+		// Failed while still open on it: the box's words (and any typed since)
+		// are unwritten again, and stay in the box through the rollback;
+		// closed by then, they wait as a draft for the card's next opening.
+		commit({ kind: "note", uid: id, note }, () => {
+			if (openMark && openMark.uid === id) dirty = true;
+			else drafts.set(id, note);
+		}).then((ok) => { if (ok) drafts.delete(id); });
 	};
 	const closeNote = (save = true) => {
 		if (!openMark) return;
@@ -528,9 +538,10 @@
 	};
 	// The marks found in this render, in document order, each with where it
 	// sits on the page: a folded one at its fold's summary.
-	const ordered = () =>
-		[...live]
-			.map(([id, r]) => ({ m: byUid(id), r }))
+	const ordered = () => {
+		const index = new Map(marks.map((m) => [m.uid, m]));
+		return [...live]
+			.map(([id, r]) => ({ m: index.get(id), r }))
 			.sort((a, b) => a.r.compareBoundaryPoints(Range.START_TO_START, b.r))
 			.map((x) => {
 				const fold = foldOf(x.r.startContainer);
@@ -538,6 +549,7 @@
 				return { ...x, top: box.top + scrollY, shown: box.height > 0 };
 			})
 			.filter((x) => x.shown);
+	};
 	// Opens any fold around the highlight first, so the jump lands on it.
 	const jump = (item, list) => {
 		focused = item.m.uid;
@@ -579,16 +591,23 @@
 		ticks.style.right = (gutter || 12) + "px";
 		const height = document.documentElement.scrollHeight;
 		const list = ordered();
+		// Not in this render, or found but not to be seen (text a diagram or
+		// a script hides): hollow, so each can still be opened and removed.
+		const shown = new Set(list.map((x) => x.m.uid));
+		const lost = marks.filter((m) => !shown.has(m.uid));
+		// Each where it sits in the document; two that would meet (marks on
+		// one line) stack, and a stack is kept above the hollow ones at the
+		// foot, so every tick stays on screen and clickable.
+		const tops = [];
 		let last = -Infinity;
-		ticks.replaceChildren(...list.map((item) => {
+		for (const item of list) tops.push((last = Math.max(52 + (item.top / height) * (innerHeight - 64), last + TICK)));
+		let floor = innerHeight - 20 - lost.length * TICK;
+		for (let i = tops.length - 1; i >= 0; i--) floor = tops[i] = Math.min(tops[i], floor);
+		ticks.replaceChildren(...list.map((item, i) => {
 			const t = el("button", "marks-tick" + (noteOf(item.m).trim() ? " noted" : ""));
 			t.type = "button";
 			t.dataset.uid = item.m.uid;
-			// Below the corner buttons, above the bottom edge; two that would
-			// meet (marks on one line) stack, so each can still be clicked.
-			const top = Math.max(52 + (item.top / height) * (innerHeight - 64), last + TICK);
-			last = top;
-			t.style.top = top + "px";
+			t.style.top = tops[i] + "px";
 			t.title = item.m.quote.length > 80 ? item.m.quote.slice(0, 79) + "…" : item.m.quote;
 			t.setAttribute("aria-label", "Go to highlight: " + t.title);
 			// A first click jumps there; a click on the one already landed on
@@ -605,7 +624,7 @@
 		// Marks whose passage is no longer in the file: hollow ticks at the
 		// foot of the column. Clicking one opens its card, the only place
 		// one can be removed, so a reworded passage does not linger forever.
-		marks.filter((m) => !live.has(m.uid)).forEach((m, i) => {
+		lost.forEach((m, i) => {
 			const t = el("button", "marks-tick gone");
 			t.type = "button";
 			t.style.top = innerHeight - 20 - i * TICK + "px";
@@ -644,7 +663,12 @@
 	// The document's words go in as text: what would make a link, an image
 	// or HTML is escaped, so pasting the export cannot fetch anything. The
 	// reader's own notes go in as written.
-	const literal = (text) => text.replace(/[\\`[\]<]/g, "\\$&");
+	const literal = (text) =>
+		text
+			.replace(/[\\`[\]<]/g, "\\$&")
+			// Nor a bare address, which a renderer would make a link.
+			.replace(/:\/\//g, ":\\/\\/")
+			.replace(/\bwww\./gi, (w) => w.slice(0, 3) + "\\.");
 	const exportMarkdown = () => {
 		const main = document.querySelector("main.prose");
 		const headings = main ? [...main.querySelectorAll("h1, h2, h3, h4, h5, h6")] : [];

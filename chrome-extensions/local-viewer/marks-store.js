@@ -30,7 +30,12 @@
 		if (!op) return list;
 		if (op.kind === "add") {
 			const [mark] = normal([op.mark]);
-			return mark && !list.some((m) => m.uid === mark.uid) ? [...list, mark] : list;
+			// Not twice: by uid for a resend, and by anchor for the same
+			// passage marked in two tabs before either heard of the other's.
+			const twin = (m) =>
+				m.uid === mark.uid ||
+				(m.quote === mark.quote && m.prefix === mark.prefix && m.suffix === mark.suffix && m.start === mark.start);
+			return mark && !list.some(twin) ? [...list, mark] : list;
 		}
 		if (op.kind === "remove") return list.filter((m) => m.uid !== op.uid);
 		if (op.kind === "note") return list.map((m) => (m.uid === op.uid ? { ...m, note: str(op.note) } : m));

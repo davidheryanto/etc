@@ -177,6 +177,8 @@ const MARKS_SOURCE = [
 	"<details>", "<summary>Folded</summary>", "", "Folded words inside.", "", "</details>", "",
 	"- Parent item", "  - Child item", "",
 	"Literal `![alt](x.png) <b>` text.", "",
+	"Visit https://example.com/x now.", "",
+	"Word![i](data:image/png;base64,iVBORw0KGgo=)next end.", "",
 ].join("\n");
 
 // Captions and table source notes, rendered by the extension (`captions`) and
@@ -1405,6 +1407,46 @@ const cases = {
 			select(textRange("Same words here.", 0, 16, 5));
 			key("h");
 			await wait(10);
+			// Autosave fails with the card open: the box keeps its words, and
+			// they are written once a save gets through.
+			const ta5 = openOn("Parent item");
+			window.__failMarks = true;
+			ta5.value = "kept through a failure"; ta5.dispatchEvent(new Event("input", { bubbles: true }));
+			await wait(350);
+			const boxAfterFail = ta5.value;
+			window.__failMarks = false;
+			ta5.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+			await wait(10);
+			const autosaveFail = { box: boxAfterFail, stored: window.__store[KEY].find((m) => m.quote === "Parent item").note };
+			// Two adds that both fail leave neither behind.
+			window.__failMarks = true;
+			select(textRange("Visit", 0, 5)); key("h");
+			select(textRange("now.", 0, 3)); key("h");
+			await wait(10);
+			window.__failMarks = false;
+			const bothFailed = painted("lv-mark").concat(painted("lv-mark-current")).filter((q) => q === "Visit" || q === "now").length;
+			// The same passage added from two tabs, under two uids: once.
+			const one = window.__store[KEY].find((m) => m.quote === "Parent item");
+			const count = window.__store[KEY].length;
+			await chrome.runtime.sendMessage({ type: "marks", op: { kind: "add", mark: { ...one, uid: "other-tab", note: "" } } });
+			const twinAcrossTabs = window.__store[KEY].length - count;
+			// A bare address in a quote is not a link once the export renders.
+			select(textRange("https://example.com/x", 0, 21)); key("h"); await wait(10);
+			window.__clip = [];
+			document.querySelector(".marks-corner button").click();
+			for (let i = 0; i < 50 && !window.__clip.length; i++) await wait(20);
+			const rendered = window.markdownit({ linkify: true }).render(window.__clip[0].text);
+			const addressOut = { links: (rendered.match(/<a /g) || []).length, line: window.__clip[0].text.split("\\n").find((l) => l.includes("example.com")) };
+			// Words either side of an inline image are not one word.
+			select(textRange("Word", 0, 3)); key("h"); await wait(10);
+			const besideImage = window.__store[KEY].slice(-1)[0].quote;
+			// Context that changed by a character still picks its own repeat.
+			otherTab((list) => [...list, { uid: "drifted", quote: "the same phrase", prefix: "Later on; ", suffix: " comes back!", start: 0, note: "", created: 11 }]);
+			await wait(10);
+			const drifted = [...CSS.highlights.get("lv-mark")].find((x) => x.toString() === "the same phrase");
+			const driftedOk = !!drifted && drifted.startContainer.parentElement.textContent.startsWith("Later on");
+			const onScreen = [...document.querySelectorAll(".marks-tick")].every((t) => parseFloat(t.style.top) <= innerHeight);
+			window.__failMarks = true;
 			const ta4 = openOn("First");
 			ta4.value = "draft words"; ta4.dispatchEvent(new Event("input", { bubbles: true }));
 			document.querySelector(".marks-note .marks-text:last-child").click();
@@ -1412,9 +1454,9 @@ const cases = {
 			const draftKept = { stored: window.__store[KEY].find((m) => m.quote === "First").note, reopened: openOn("First").value };
 			key("Escape");
 			const failed = { painted: painted("lv-mark").concat(painted("lv-mark-current")).filter((q) => q === "Same words here.").length > 1, said: document.querySelector(".marks-counter").textContent };
-			return { seededPainted, seededWhere, made, marking, afterMarker, opened, note, steps, ticks, rerendered, stored: storedAfterEdit, exported, goneBefore, goneCard, goneAfter, twin, typingSafe, crossTab, removedAfterIncoming, backward, lineOrder, identical, linkCard, dialogKey, refreshed, escFromButton, apart, fold, nested, literalOut, draftKept, failed };
+			return { seededPainted, seededWhere, made, marking, afterMarker, opened, note, steps, ticks, rerendered, stored: storedAfterEdit, exported, goneBefore, goneCard, goneAfter, twin, typingSafe, crossTab, removedAfterIncoming, backward, lineOrder, identical, linkCard, dialogKey, refreshed, escFromButton, apart, fold, nested, literalOut, draftKept, autosaveFail, bothFailed, twinAcrossTabs, addressOut, besideImage, driftedOk, onScreen, failed };
 		}`,
-		check: ({ seededPainted, seededWhere, made, marking, afterMarker, opened, note, steps, ticks, rerendered, stored, exported, goneBefore, goneCard, goneAfter, twin, typingSafe, crossTab, removedAfterIncoming, backward, lineOrder, identical, linkCard, dialogKey, refreshed, escFromButton, apart, fold, nested, literalOut, draftKept, failed, errors }) => {
+		check: ({ seededPainted, seededWhere, made, marking, afterMarker, opened, note, steps, ticks, rerendered, stored, exported, goneBefore, goneCard, goneAfter, twin, typingSafe, crossTab, removedAfterIncoming, backward, lineOrder, identical, linkCard, dialogKey, refreshed, escFromButton, apart, fold, nested, literalOut, draftKept, autosaveFail, bothFailed, twinAcrossTabs, addressOut, besideImage, driftedOk, onScreen, failed, errors }) => {
 			assert.deepEqual(errors, []);
 			assert.deepEqual(seededPainted, ["the same phrase"], "only the mark still in the file is painted");
 			assert.equal(seededWhere, 0, "on the second occurrence, the one its context names");
@@ -1457,6 +1499,13 @@ const cases = {
 			assert.equal(nested, "Parent item", "a nested item's words are not the parent's");
 			assert.equal(literalOut, "> !\\[alt\\](x.png) \\<b>", "the document's text is escaped in the export");
 			assert.deepEqual(draftKept, { stored: "from b", reopened: "draft words" }, "a failed note write keeps the draft, not the stored note");
+			assert.deepEqual(autosaveFail, { box: "kept through a failure", stored: "kept through a failure" }, "a failed autosave keeps the box's words, written later");
+			assert.equal(bothFailed, 0, "two failed adds leave neither behind");
+			assert.equal(twinAcrossTabs, 0, "the same passage from two tabs is stored once");
+			assert.deepEqual(addressOut, { links: 0, line: "> https:\\/\\/example.com/x" }, "a bare address in the export is not a link");
+			assert.equal(besideImage, "Word", "snapping stops at an inline image");
+			assert.equal(driftedOk, true, "context changed by a character still picks its own repeat");
+			assert.equal(onScreen, true, "every tick is on screen");
 			assert.deepEqual(failed, { painted: false, said: "Not saved: reload the page" });
 		},
 	},
