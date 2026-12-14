@@ -128,7 +128,10 @@
 	// or it is deleted, so ] and [ go on from there: from the window's top
 	// instead, they landed on it again. Let go of, as focus is, once it is
 	// scrolled away from, and at a re-render, which replaces its text.
-	let place = null;
+	// A Range is live, and moves to the body when the text under it is
+	// replaced, so the text node it began in is kept too.
+	let place = null, placeNode = null;
+	const placeGone = () => !main() || !main().contains(placeNode);
 	// What the ranges were found for: marks are looked for again only when
 	// the document was re-rendered or a mark came or went, not for a note;
 	// and nothing is redrawn for a list that changed nothing drawn, as the
@@ -141,7 +144,7 @@
 		drawn = view;
 		// Not for every change to the body (the image viewer adds its
 		// dialog there), only once its text is gone.
-		if (place && !document.contains(place.startContainer)) place = null;
+		if (place && placeGone()) place = null;
 		if (rendered || anchors !== found) {
 			found = anchors;
 			live.clear();
@@ -540,6 +543,9 @@
 		for (let e = r && r.startContainer.parentElement; e && root && root.contains(e) && e !== root; e = e.parentElement) {
 			edge = Math.max(edge, e.getBoundingClientRect().right);
 		}
+		// Nor the passage itself, which a long unbroken word can carry out
+		// past its block.
+		if (rect) edge = Math.max(edge, rect.right);
 		const x = edge + 24, w = card.offsetWidth, h = card.offsetHeight;
 		let left, top;
 		if (!rect) [left, top] = [width - w - 32, innerHeight - h - 24];
@@ -553,15 +559,18 @@
 	};
 	// The mark as it now stands: a tick's, made at its last drawing, may
 	// carry a note changed since.
+	let cardLive = false; // the card was opened on a passage in the page
 	const openNote = (stale, mode = "view") => {
 		closeNote();
 		const m = byUid(stale.uid) || stale;
 		openMark = m;
 		const r = live.get(m.uid);
+		cardLive = !!r;
 		if (r) {
 			focused = m.uid;
 			place = r.cloneRange();
 			place.collapse(true);
+			placeNode = r.startContainer;
 		}
 		cardQuote.textContent = clip(m.quote, 140);
 		area.value = noteOf(m);
@@ -668,25 +677,48 @@
 	// Shown again where it came back, any fold around it opened and
 	// scrolled to if the reader has moved on, so its card is never out of
 	// sight. An add that fails offers the Undo again.
-	// Highlighted again meanwhile, the same passage under the same uid: an
-	// add would change nothing, so the deleted note goes onto it, if it has
-	// none of its own. Once the add is written, a draft of the very words it
-	// carried is no longer unsaved.
+	// The same words highlighted again where the deleted one was, here or
+	// in another tab: under its uid, or another if the text around it has
+	// changed since it was made.
+	const again = (m) => {
+		const found = byUid(m.uid);
+		if (found) return found;
+		if (!live.size) return null;
+		const nodes = textNodes(), at = find(m, joined(nodes));
+		const r = at < 0 ? null : rangeAt(at, at + m.quote.length, nodes);
+		if (!r) return null;
+		for (const [id, x] of live) {
+			const other = byUid(id);
+			if (other && other.quote === m.quote && r.compareBoundaryPoints(Range.START_TO_END, x) > 0 && r.compareBoundaryPoints(Range.END_TO_START, x) < 0) return other;
+		}
+		return null;
+	};
+	// An add never replaces a stored mark, so over one highlighted again,
+	// or one whose removal failed, it changes nothing: the deleted note
+	// then goes onto that mark if it has none of its own, and a draft is
+	// let go of only once its very words are stored. Any write that fails
+	// offers the Undo again.
 	const undo = () => {
 		if (!removed) return false;
 		const m = removed;
 		hideToast();
-		const there = byUid(m.uid);
-		if (there) {
-			if (m.note.trim() && !noteOf(there).trim()) commit({ kind: "note", uid: m.uid, note: m.note });
-		} else {
+		const retry = () => { if (!removed) showToast(m); };
+		const noteOnto = (x) => {
+			if (m.note.trim() && !noteOf(x).trim()) commit({ kind: "note", uid: x.uid, note: m.note }).then((ok) => ok || retry());
+		};
+		const there = again(m);
+		if (there) noteOnto(there);
+		else {
 			commit({ kind: "add", mark: m }).then((ok) => {
-				if (ok && unsaved.get(m.uid) === m.note) unsaved.delete(m.uid);
-				if (!ok && !removed && !byUid(m.uid)) showToast(m);
+				if (!ok) return byUid(m.uid) || retry();
+				const stored = confirmed.find((x) => x.uid === m.uid);
+				if (stored && stored.note === m.note) {
+					if (unsaved.get(m.uid) === m.note) unsaved.delete(m.uid);
+				} else if (stored) noteOnto(stored);
 			});
 		}
-		const back = byUid(m.uid);
-		const r = live.get(m.uid);
+		const back = byUid(there ? there.uid : m.uid);
+		const r = back && live.get(back.uid);
 		if (r) reveal(r);
 		if (back) openNote(back);
 		return true;
@@ -784,6 +816,7 @@
 	const step = (dir) => {
 		const list = ordered();
 		if (!list.length) return;
+		if (place && placeGone()) place = null;
 		const at = focused ? list.findIndex((x) => x.m.uid === focused) : -1;
 		let target;
 		if (at >= 0) target = list[at + dir];
@@ -804,15 +837,25 @@
 	// by a re-render or a resize, folded away, or clipped out of a box
 	// scrolled sideways (no ring drawn). One with no passage in this render
 	// goes by its own box. A note being typed stays open.
+	// In sight: some piece of its ring, each already clipped to any box
+	// scrolled sideways, within the window.
+	const ringInSight = () => [...ring.children].some((box) => {
+		const b = box.getBoundingClientRect();
+		return b.bottom > 0 && b.top < innerHeight && b.right > 0 && b.left < innerWidth;
+	});
 	const closeOutOfSight = () => {
 		if (!openMark || cardMode !== "view") return false;
-		const r = live.get(openMark.uid);
-		const b = (r || card).getBoundingClientRect();
-		if ((r && !ring.childElementCount) || b.bottom < 0 || b.top > innerHeight) {
-			closeNote();
-			return true;
+		let gone;
+		if (live.has(openMark.uid)) gone = !ringInSight();
+		// Its passage lost at a re-render, or a card opened from a hollow
+		// tick and scrolled away.
+		else if (cardLive) gone = true;
+		else {
+			const b = card.getBoundingClientRect();
+			gone = b.bottom < 0 || b.top > innerHeight;
 		}
-		return false;
+		if (gone) closeNote();
+		return gone;
 	};
 	// Focus lasts while the highlight is on screen; scrolled away, the next
 	// step starts from where the reader now is, and a card only being read
@@ -875,7 +918,7 @@
 				// out of sight: back to it, still typing.
 				const t = tick("", tops[i], clip(item.m.quote, 80), () => {
 					const mine = openMark && openMark.uid === item.m.uid;
-					if (mine && focused === item.m.uid) return setMode("edit");
+					if (mine && focused === item.m.uid && ringInSight()) return setMode("edit");
 					const typing = mine && cardMode === "edit";
 					jump(item, list);
 					if (typing) setMode("edit");
@@ -912,7 +955,16 @@
 	addEventListener("resize", relayout);
 	// A code block or wide table scrolled sideways moves the text under the
 	// ring without a scroll of the window.
-	document.addEventListener("scroll", (event) => { if (event.target !== document && openMark) relayout(); }, { capture: true, passive: true });
+	// And the place ] goes on from is let go of once scrolled out of its box.
+	document.addEventListener("scroll", (event) => {
+		const box = event.target;
+		if (box === document) return;
+		if (place && box.contains(placeNode)) {
+			const p = place.getBoundingClientRect(), c = box.getBoundingClientRect();
+			if (p.left < c.left || p.left > c.right) place = null;
+		}
+		if (openMark) relayout();
+	}, { capture: true, passive: true });
 	new ResizeObserver(relayout).observe(document.body);
 	// The card is outside the body: the note box resized by hand, or a note
 	// grown, lays it out again, so a card above its highlight never grows

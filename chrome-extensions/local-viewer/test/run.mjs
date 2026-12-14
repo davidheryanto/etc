@@ -1530,21 +1530,31 @@ const cases = {
 			await wait(10);
 			const undone = { uid: (window.__store[KEY].find((m) => m.quote === "appears here") || {}).uid === uidBefore, note: (window.__store[KEY].find((m) => m.quote === "appears here") || {}).note, card: !document.querySelector(".marks-note").hidden && document.querySelector(".marks-quote").textContent, toast: !toast.hidden };
 			key("Escape");
-			// A removal that fails, taken back before it has: no twin, the
-			// same highlight, its note kept.
+			// A removal that fails, taken back before it has, with words typed
+			// and not yet saved: no twin, the same highlight, the draft still
+			// there with the card showing once all has settled, and written
+			// when the card closes.
 			const before = window.__store[KEY].find((m) => m.quote === "appears here");
+			window.__failMarks = "note";
+			const ta10 = openOn("appears here");
+			ta10.value = "fresh draft"; ta10.dispatchEvent(new Event("input", { bubbles: true }));
+			ta10.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+			await wait(20);
 			window.__failMarks = "remove";
 			clickOn("appears here");
 			window.__opKinds = [];
 			key("Backspace");
 			key("z", { ctrlKey: true });
-			const reopened = !document.querySelector(".marks-note").hidden && document.querySelector(".marks-quote").textContent;
 			await wait(20);
 			window.__failMarks = false;
-			await wait(10);
-			const kept = window.__store[KEY].filter((m) => m.quote === "appears here");
-			const noTwin = { sent: window.__opKinds.join(), reopened, stored: kept.length, uid: kept[0] && kept[0].uid === before.uid, note: kept[0] && kept[0].note, painted: painted("lv-mark").concat(painted("lv-mark-current")).filter((q) => q === "appears here").length };
+			await wait(20);
+			const card10 = { open: !document.querySelector(".marks-note").hidden && document.querySelector(".marks-quote").textContent, current: painted("lv-mark-current"), view: document.querySelector(".marks-view").textContent };
 			key("Escape");
+			clickOn("appears here");
+			const draftReopened = document.querySelector(".marks-view").textContent;
+			key("Escape");
+			const kept = window.__store[KEY].filter((m) => m.quote === "appears here");
+			const noTwin = { sent: window.__opKinds.join(), card: card10, draftReopened, stored: kept.length, uid: kept[0] && kept[0].uid === before.uid, note: kept[0] && kept[0].note };
 			// A double-click on a highlight edits its note, without the word
 			// the double-click selected.
 			clickOn("Visit");
@@ -1610,11 +1620,22 @@ const cases = {
 			window.__failMarks = false;
 			clickOn("Visit");
 			const draftAfterFailedRemove = document.querySelector(".marks-view").textContent;
-			// A character typed with Option (AltGr) starts the note too.
-			key("@", { altKey: true });
-			const optionTyped = !document.querySelector(".marks-note textarea").hidden;
-			document.querySelector(".marks-note textarea").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
-			await wait(20);
+			// A character typed with Option on a Mac, or AltGr (Ctrl+Alt) on
+			// Windows, starts the note too: the box takes focus and the key is
+			// left to land in it.
+			const typedWith = async (extra) => {
+				const ev = new KeyboardEvent("keydown", { key: "@", bubbles: true, cancelable: true, ...extra });
+				document.dispatchEvent(ev);
+				const box = document.querySelector(".marks-note textarea");
+				const out = { box: !box.hidden, focus: document.activeElement === box, canceled: ev.defaultPrevented };
+				box.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+				await wait(20);
+				return out;
+			};
+			const option = await typedWith({ altKey: true });
+			clickOn("Visit");
+			const altGr = await typedWith({ altKey: true, ctrlKey: true });
+			const optionTyped = { option, altGr };
 			// Deleted, highlighted again with H, then Undo: the new one takes
 			// the deleted note.
 			const noted = window.__store[KEY].find((m) => m.quote === "Visit");
@@ -1640,7 +1661,7 @@ const cases = {
 			assert.deepEqual(boxBackspace, { ops: 0, canceled: false, open: true }, "Backspace in the note box is the box's");
 			assert.deepEqual(deleted, { stored: false, toast: true, card: false }, "Backspace deletes the selected highlight, with an Undo");
 			assert.deepEqual(undone, { uid: true, note: "kept words", card: "appears here", toast: false }, "Cmd+Z brings it back, unsaved words and all");
-			assert.deepEqual(noTwin, { sent: "remove,add", reopened: "appears here", stored: 1, uid: true, note: "kept words", painted: 1 }, "a failed removal taken back leaves the same one");
+			assert.deepEqual(noTwin, { sent: "remove,add,note", card: { open: "appears here", current: ["appears here"], view: "fresh draft" }, draftReopened: "fresh draft", stored: 1, uid: true, note: "fresh draft" }, "a failed removal taken back leaves the same one, its draft kept, and written once a save gets through");
 			assert.deepEqual(dbl, { box: true, focus: true, selection: "" }, "a double-click edits the note");
 			assert.equal(copiedOne, literalOut + "\n", "one highlight copies as the export writes it");
 			assert.deepEqual(stepping, { afterClose: true, backAfterClose: true, afterDelete: true, restored: true }, "] and [ go on from the last one selected");
@@ -1648,7 +1669,8 @@ const cases = {
 			assert.equal(escFromPage, true, "Esc from the page closes a card being edited");
 			assert.equal(tickNote, "newer words", "a tick opens the note as it now stands");
 			assert.equal(draftAfterFailedRemove, "draft to keep", "a failed removal keeps the unsaved note");
-			assert.equal(optionTyped, true, "a character typed with Option starts the note");
+			const typedOk = { box: true, focus: true, canceled: false };
+			assert.deepEqual(optionTyped, { option: typedOk, altGr: typedOk }, "a character typed with Option or AltGr starts the note");
 			assert.deepEqual(rehighlighted, { count: 1, note: true }, "Undo after the passage was highlighted again restores its note");
 			assert.deepEqual(steps, [
 				["Ranking orders Shorts by score. Ties go to the newer one.", "1 / 3"],
