@@ -31,7 +31,7 @@
 // is no longer there stays stored, with a hollow tick that opens its card,
 // and is listed at the end of the export: never silently dropped.
 //
-// Saving: each change (add, remove, set a note; marks-store.js) is sent to
+// Saving: each change (add, remove, set a note, undo a removal; marks-store.js) is sent to
 // worker.js, which applies it to the list as stored, one at a time per
 // file, so two tabs never write over each other and a note sent as the tab
 // closes is still written. The change shows here at once, and is undone if
@@ -132,6 +132,8 @@
 	// replaced, so the text node it began in is kept too.
 	let place = null, placeNode = null;
 	const placeGone = () => !main() || !main().contains(placeNode);
+	// Both at once, so a replaced document is not kept alive by its node.
+	const dropPlace = () => { place = placeNode = null; };
 	// What the ranges were found for: marks are looked for again only when
 	// the document was re-rendered or a mark came or went, not for a note;
 	// and nothing is redrawn for a list that changed nothing drawn, as the
@@ -144,7 +146,7 @@
 		drawn = view;
 		// Not for every change to the body (the image viewer adds its
 		// dialog there), only once its text is gone.
-		if (place && placeGone()) place = null;
+		if (place && placeGone()) dropPlace();
 		if (rendered || anchors !== found) {
 			found = anchors;
 			live.clear();
@@ -159,6 +161,12 @@
 			}
 		}
 		if (focused && !live.has(focused)) focused = null;
+		// A card opened from a hollow tick whose passage is back: selected,
+		// as one opened on it would be.
+		if (openMark && live.has(openMark.uid)) {
+			cardLive = true;
+			focused = openMark.uid;
+		}
 		renderTicks();
 		paintFills();
 		if (rendered) closeOutOfSight();
@@ -232,6 +240,8 @@
 		if (openMark) {
 			const m = byUid(openMark.uid);
 			if (!m) {
+				// Kept aside: an Undo whose add failed offers them again.
+				if (unsaved.has(openMark.uid)) dropped.set(openMark.uid, unsaved.get(openMark.uid));
 				unsaved.delete(openMark.uid);
 				closeNote(false);
 			} else {
@@ -508,6 +518,7 @@
 	// of those very words is answered, so a write that fails leaves them
 	// here, in the box or for the card's next opening, to go again.
 	const unsaved = new Map();
+	const dropped = new Map(); // uid → words typed on a mark that went away
 	const sending = new Map(); // uid → the words on their way, not to send twice
 	const showNote = () => {
 		const note = noteOf(openMark).trim();
@@ -549,7 +560,8 @@
 		const x = edge + 24, w = card.offsetWidth, h = card.offsetHeight;
 		let left, top;
 		if (!rect) [left, top] = [width - w - 32, innerHeight - h - 24];
-		else if (x + w + 16 <= width) [left, top] = [x, rect.top - 8];
+		// Beside it, kept in the window when its first line is above it.
+		else if (x + w + 16 <= width) [left, top] = [x, Math.max(8, Math.min(rect.top - 8, innerHeight - h - 8))];
 		else {
 			left = Math.max(8, Math.min(rect.left, width - w - 8));
 			top = rect.bottom + h + 8 > innerHeight && rect.top - h - 8 >= 0 ? rect.top - h - 8 : rect.bottom + 8;
@@ -680,6 +692,8 @@
 	// The same words highlighted again where the deleted one was, here or
 	// in another tab: under its uid, or another if the text around it has
 	// changed since it was made.
+	// Another highlight over some of its words is false: Undo would make a
+	// second highlight over the first, which create() never allows.
 	const again = (m) => {
 		const found = byUid(m.uid);
 		if (found) return found;
@@ -689,35 +703,35 @@
 		if (!r) return null;
 		for (const [id, x] of live) {
 			const other = byUid(id);
-			if (other && other.quote === m.quote && r.compareBoundaryPoints(Range.START_TO_END, x) > 0 && r.compareBoundaryPoints(Range.END_TO_START, x) < 0) return other;
+			if (other && r.compareBoundaryPoints(Range.START_TO_END, x) > 0 && r.compareBoundaryPoints(Range.END_TO_START, x) < 0) return other.quote === m.quote ? other : false;
 		}
 		return null;
 	};
-	// An add never replaces a stored mark, so over one highlighted again,
-	// or one whose removal failed, it changes nothing: the deleted note
-	// then goes onto that mark if it has none of its own, and a draft is
-	// let go of only once its very words are stored. Any write that fails
-	// offers the Undo again.
+	// The worker decides (marks-store.js, restore), against the list as
+	// stored: back in, or its note onto the mark already there. A draft is
+	// let go of only once its very words are stored. A write that fails
+	// offers the Undo again, with any words typed on the card it opened.
 	const undo = () => {
 		if (!removed) return false;
 		const m = removed;
-		hideToast();
-		const retry = () => { if (!removed) showToast(m); };
-		const noteOnto = (x) => {
-			if (m.note.trim() && !noteOf(x).trim()) commit({ kind: "note", uid: x.uid, note: m.note }).then((ok) => ok || retry());
-		};
 		const there = again(m);
-		if (there) noteOnto(there);
-		else {
-			commit({ kind: "add", mark: m }).then((ok) => {
-				if (!ok) return byUid(m.uid) || retry();
-				const stored = confirmed.find((x) => x.uid === m.uid);
-				if (stored && stored.note === m.note) {
-					if (unsaved.get(m.uid) === m.note) unsaved.delete(m.uid);
-				} else if (stored) noteOnto(stored);
-			});
+		if (there === false) {
+			say("Another highlight is there now");
+			return true;
 		}
-		const back = byUid(there ? there.uid : m.uid);
+		hideToast();
+		const target = there ? there.uid : m.uid;
+		commit({ kind: "restore", mark: m, onto: target }).then((ok) => {
+			if (!ok) {
+				if (byUid(target) || removed) return;
+				const typed = dropped.get(m.uid);
+				dropped.delete(m.uid);
+				return showToast(typed === undefined ? m : { ...m, note: typed });
+			}
+			const stored = confirmed.find((x) => x.uid === target);
+			if (stored && stored.note === m.note && unsaved.get(target) === m.note) unsaved.delete(target);
+		});
+		const back = byUid(target);
 		const r = back && live.get(back.uid);
 		if (r) reveal(r);
 		if (back) openNote(back);
@@ -816,7 +830,7 @@
 	const step = (dir) => {
 		const list = ordered();
 		if (!list.length) return;
-		if (place && placeGone()) place = null;
+		if (place && placeGone()) dropPlace();
 		const at = focused ? list.findIndex((x) => x.m.uid === focused) : -1;
 		let target;
 		if (at >= 0) target = list[at + dir];
@@ -864,7 +878,7 @@
 	addEventListener("scroll", () => {
 		if (place) {
 			const p = place.getBoundingClientRect();
-			if (p.bottom < 0 || p.top > innerHeight) place = null;
+			if (p.bottom < 0 || p.top > innerHeight || p.right < 0 || p.left > innerWidth) dropPlace();
 		}
 		if (closeOutOfSight()) return;
 		if (!focused) return;
@@ -961,7 +975,7 @@
 		if (box === document) return;
 		if (place && box.contains(placeNode)) {
 			const p = place.getBoundingClientRect(), c = box.getBoundingClientRect();
-			if (p.left < c.left || p.left > c.right) place = null;
+			if (p.left < c.left || p.left > c.right) dropPlace();
 		}
 		if (openMark) relayout();
 	}, { capture: true, passive: true });

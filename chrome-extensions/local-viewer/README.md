@@ -490,7 +490,7 @@ background-worker behavior, and live updates.
 | `theme.css` | Main theme, light and dark, navigation rail, and wide-content layout. |
 | `theme.js` | Applies the saved light or dark choice before the page renders, and tells the other scripts when it changes. |
 | `marks.js` | Highlights and notes in Markdown: marker mode, the note card, the ticks and **[** / **]**, and copying them as Markdown. |
-| `marks-store.js` | The stored form of a document's highlights and the three changes made to them; shared by `marks.js` and `worker.js`. |
+| `marks-store.js` | The stored form of a document's highlights and the four changes made to them (add, remove, note, and the Undo of a removal); shared by `marks.js` and `worker.js`. |
 | `markdown-it.min.js` | Vendored markdown-it 15.0.1. |
 | `highlight.min.js` | Vendored highlight.js 11.11.1 common build. |
 | `mermaid.min.js` | Vendored Mermaid 12.2.0. Not a content script: added only to a page with a diagram. |

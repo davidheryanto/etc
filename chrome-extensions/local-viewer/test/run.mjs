@@ -1644,9 +1644,23 @@ const cases = {
 			key("z", { metaKey: true }); await wait(20);
 			key("Escape");
 			const rehighlighted = { count: window.__store[KEY].filter((m) => m.quote === "Visit").length, note: window.__store[KEY].find((m) => m.quote === "Visit").note === noted.note && !!noted.note };
-			return { optionTyped, rehighlighted, tickNote, draftAfterFailedRemove, stepping, refocused, escFromPage, reading, spaceKept, editing, boxBackspace, deleted, undone, noTwin, dbl, copiedOne, seededPainted, seededWhere, made, marking, afterMarker, opened, note, steps, ticks, rerendered, stored: storedAfterEdit, exported, goneBefore, goneCard, goneAfter, twin, typingSafe, crossTab, removedAfterIncoming, backward, lineOrder, identical, linkCard, dialogKey, refreshed, escFromButton, apart, fold, nested, literalOut, draftKept, autosaveFail, bothFailed, twinAcrossTabs, addressOut, besideImage, driftedOk, onScreen, separate, acrossBold, noRollback, cardKept, twinNote, relativeLinks, failed };
+			// Another tab notes the new one first, unheard of here: Undo, which
+			// the worker decides against the stored list, keeps that note.
+			clickOn("Visit"); key("Backspace"); await wait(20);
+			select(textRange("Visit", 0, 5)); key("h"); await wait(20);
+			window.__store[KEY] = window.__store[KEY].map((m) => (m.quote === "Visit" ? { ...m, note: "other tab" } : m));
+			key("z", { metaKey: true }); await wait(20);
+			key("Escape");
+			const raced = window.__store[KEY].find((m) => m.quote === "Visit").note;
+			// Another highlight over some of its words: Undo makes no second
+			// one, and stays offered.
+			clickOn("First"); key("Backspace"); await wait(20);
+			select(textRange("First, the", 0, 10)); key("h"); await wait(20);
+			key("z", { metaKey: true }); await wait(20);
+			const overlapUndo = { first: window.__store[KEY].filter((m) => m.quote.startsWith("First")).map((m) => m.quote), toast: !document.querySelector(".marks-toast").hidden, said: document.querySelector(".marks-counter").textContent };
+			return { raced, overlapUndo, optionTyped, rehighlighted, tickNote, draftAfterFailedRemove, stepping, refocused, escFromPage, reading, spaceKept, editing, boxBackspace, deleted, undone, noTwin, dbl, copiedOne, seededPainted, seededWhere, made, marking, afterMarker, opened, note, steps, ticks, rerendered, stored: storedAfterEdit, exported, goneBefore, goneCard, goneAfter, twin, typingSafe, crossTab, removedAfterIncoming, backward, lineOrder, identical, linkCard, dialogKey, refreshed, escFromButton, apart, fold, nested, literalOut, draftKept, autosaveFail, bothFailed, twinAcrossTabs, addressOut, besideImage, driftedOk, onScreen, separate, acrossBold, noRollback, cardKept, twinNote, relativeLinks, failed };
 		}`,
-		check: ({ optionTyped, rehighlighted, tickNote, draftAfterFailedRemove, stepping, refocused, escFromPage, reading, spaceKept, editing, boxBackspace, deleted, undone, noTwin, dbl, copiedOne, seededPainted, seededWhere, made, marking, afterMarker, opened, note, steps, ticks, rerendered, stored, exported, goneBefore, goneCard, goneAfter, twin, typingSafe, crossTab, removedAfterIncoming, backward, lineOrder, identical, linkCard, dialogKey, refreshed, escFromButton, apart, fold, nested, literalOut, draftKept, autosaveFail, bothFailed, twinAcrossTabs, addressOut, besideImage, driftedOk, onScreen, separate, acrossBold, noRollback, cardKept, twinNote, relativeLinks, failed, errors }) => {
+		check: ({ raced, overlapUndo, optionTyped, rehighlighted, tickNote, draftAfterFailedRemove, stepping, refocused, escFromPage, reading, spaceKept, editing, boxBackspace, deleted, undone, noTwin, dbl, copiedOne, seededPainted, seededWhere, made, marking, afterMarker, opened, note, steps, ticks, rerendered, stored, exported, goneBefore, goneCard, goneAfter, twin, typingSafe, crossTab, removedAfterIncoming, backward, lineOrder, identical, linkCard, dialogKey, refreshed, escFromButton, apart, fold, nested, literalOut, draftKept, autosaveFail, bothFailed, twinAcrossTabs, addressOut, besideImage, driftedOk, onScreen, separate, acrossBold, noRollback, cardKept, twinNote, relativeLinks, failed, errors }) => {
 			assert.deepEqual(errors, []);
 			assert.deepEqual(seededPainted, ["the same phrase"], "only the mark still in the file is painted");
 			assert.equal(seededWhere, 0, "on the second occurrence, the one its context names");
@@ -1661,7 +1675,7 @@ const cases = {
 			assert.deepEqual(boxBackspace, { ops: 0, canceled: false, open: true }, "Backspace in the note box is the box's");
 			assert.deepEqual(deleted, { stored: false, toast: true, card: false }, "Backspace deletes the selected highlight, with an Undo");
 			assert.deepEqual(undone, { uid: true, note: "kept words", card: "appears here", toast: false }, "Cmd+Z brings it back, unsaved words and all");
-			assert.deepEqual(noTwin, { sent: "remove,add,note", card: { open: "appears here", current: ["appears here"], view: "fresh draft" }, draftReopened: "fresh draft", stored: 1, uid: true, note: "fresh draft" }, "a failed removal taken back leaves the same one, its draft kept, and written once a save gets through");
+			assert.deepEqual(noTwin, { sent: "remove,restore,note", card: { open: "appears here", current: ["appears here"], view: "fresh draft" }, draftReopened: "fresh draft", stored: 1, uid: true, note: "fresh draft" }, "a failed removal taken back leaves the same one, its draft kept, and written once a save gets through");
 			assert.deepEqual(dbl, { box: true, focus: true, selection: "" }, "a double-click edits the note");
 			assert.equal(copiedOne, literalOut + "\n", "one highlight copies as the export writes it");
 			assert.deepEqual(stepping, { afterClose: true, backAfterClose: true, afterDelete: true, restored: true }, "] and [ go on from the last one selected");
@@ -1672,6 +1686,8 @@ const cases = {
 			const typedOk = { box: true, focus: true, canceled: false };
 			assert.deepEqual(optionTyped, { option: typedOk, altGr: typedOk }, "a character typed with Option or AltGr starts the note");
 			assert.deepEqual(rehighlighted, { count: 1, note: true }, "Undo after the passage was highlighted again restores its note");
+			assert.equal(raced, "other tab", "Undo keeps a note another tab wrote first");
+			assert.deepEqual(overlapUndo, { first: ["First, the"], toast: true, said: "Another highlight is there now" }, "Undo makes no highlight over another");
 			assert.deepEqual(steps, [
 				["Ranking orders Shorts by score. Ties go to the newer one.", "1 / 3"],
 				["pick these words", "2 / 3"],

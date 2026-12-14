@@ -1,4 +1,4 @@
-// A document's highlights as stored, and the three changes made to them.
+// A document's highlights as stored, and the four changes made to them.
 // Shared by worker.js, which applies every change (one at a time per file,
 // so two tabs never write over each other, and to the end even when the
 // tab that asked is gone), and by marks.js, which shows a change at once
@@ -41,8 +41,22 @@
 				created: Number(m.created) || 0,
 			}));
 	// { kind: "add", mark } | { kind: "remove", uid } | { kind: "note", uid, note }
+	// | { kind: "restore", mark, onto }: the Undo of a removal, decided here
+	// against the list as stored, so no tab's older copy overwrites another
+	// tab's newer note. The mark already stored, under onto (the same words
+	// highlighted again under another uid) or its own uid, takes the deleted
+	// note if it has none of its own; with neither stored, the mark goes
+	// back in.
 	const apply = (list, op) => {
 		list = normal(list);
+		if (op.kind === "restore") {
+			const [mark] = normal([op.mark]);
+			if (!mark) return list;
+			const there = list.find((m) => m.uid === str(op.onto)) || list.find((m) => m.uid === mark.uid);
+			if (!there) return [...list, mark];
+			if (there.note.trim() || !mark.note.trim()) return list;
+			return list.map((m) => (m === there ? { ...m, note: mark.note } : m));
+		}
 		if (op.kind === "add") {
 			const [mark] = normal([op.mark]);
 			return mark && !list.some((m) => m.uid === mark.uid) ? [...list, mark] : list;
