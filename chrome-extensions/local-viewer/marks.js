@@ -139,7 +139,9 @@
 		const view = anchors + marks.map((m) => (noteOf(m).trim() ? 1 : 0)).join("");
 		if (!rendered && view === drawn) return;
 		drawn = view;
-		if (rendered) place = null;
+		// Not for every change to the body (the image viewer adds its
+		// dialog there), only once its text is gone.
+		if (place && !document.contains(place.startContainer)) place = null;
 		if (rendered || anchors !== found) {
 			found = anchors;
 			live.clear();
@@ -156,6 +158,7 @@
 		if (focused && !live.has(focused)) focused = null;
 		renderTicks();
 		paintFills();
+		if (rendered) closeOutOfSight();
 		copyButton.hidden = !marks.length;
 	};
 	// Words typed and not yet written count as the mark's note.
@@ -665,11 +668,23 @@
 	// Shown again where it came back, any fold around it opened and
 	// scrolled to if the reader has moved on, so its card is never out of
 	// sight. An add that fails offers the Undo again.
+	// Highlighted again meanwhile, the same passage under the same uid: an
+	// add would change nothing, so the deleted note goes onto it, if it has
+	// none of its own. Once the add is written, a draft of the very words it
+	// carried is no longer unsaved.
 	const undo = () => {
 		if (!removed) return false;
 		const m = removed;
 		hideToast();
-		commit({ kind: "add", mark: m }).then((ok) => { if (!ok && !removed && !byUid(m.uid)) showToast(m); });
+		const there = byUid(m.uid);
+		if (there) {
+			if (m.note.trim() && !noteOf(there).trim()) commit({ kind: "note", uid: m.uid, note: m.note });
+		} else {
+			commit({ kind: "add", mark: m }).then((ok) => {
+				if (ok && unsaved.get(m.uid) === m.note) unsaved.delete(m.uid);
+				if (!ok && !removed && !byUid(m.uid)) showToast(m);
+			});
+		}
 		const back = byUid(m.uid);
 		const r = live.get(m.uid);
 		if (r) reveal(r);
@@ -750,6 +765,12 @@
 	// down the window: always, or only if it is out of sight.
 	const reveal = (r, always = false) => {
 		for (let d = r.startContainer.parentElement.closest("details"); d; d = d.parentElement && d.parentElement.closest("details")) d.open = true;
+		// And sideways, in a code block or wide table scrolled away from it.
+		for (let e = r.startContainer.parentElement; e && e !== document.body; e = e.parentElement) {
+			if (e.scrollWidth <= e.clientWidth || getComputedStyle(e).overflowX === "visible") continue;
+			const c = e.getBoundingClientRect(), b = r.getBoundingClientRect();
+			if (b.left < c.left || b.right > c.right) e.scrollLeft += b.left - c.left - 24;
+		}
 		const b = r.getBoundingClientRect();
 		if (always || b.bottom < 0 || b.top > innerHeight) scrollTo({ top: b.top + scrollY - innerHeight / 3, behavior: "instant" });
 	};
@@ -778,6 +799,21 @@
 		if (!target) return say(dir > 0 ? `${list.length} / ${list.length}, last` : `1 / ${list.length}, first`);
 		jump(target, list);
 	};
+	// A card being read whose highlight cannot be seen closes, so a key
+	// never deletes or edits what is out of sight: scrolled off, moved off
+	// by a re-render or a resize, folded away, or clipped out of a box
+	// scrolled sideways (no ring drawn). One with no passage in this render
+	// goes by its own box. A note being typed stays open.
+	const closeOutOfSight = () => {
+		if (!openMark || cardMode !== "view") return false;
+		const r = live.get(openMark.uid);
+		const b = (r || card).getBoundingClientRect();
+		if ((r && !ring.childElementCount) || b.bottom < 0 || b.top > innerHeight) {
+			closeNote();
+			return true;
+		}
+		return false;
+	};
 	// Focus lasts while the highlight is on screen; scrolled away, the next
 	// step starts from where the reader now is, and a card only being read
 	// closes, so a Backspace never removes a highlight out of sight. A note
@@ -787,11 +823,7 @@
 			const p = place.getBoundingClientRect();
 			if (p.bottom < 0 || p.top > innerHeight) place = null;
 		}
-		// A card with no passage in this render goes by its own box.
-		if (openMark && cardMode === "view" && !live.has(openMark.uid)) {
-			const c = card.getBoundingClientRect();
-			if (c.bottom < 0 || c.top > innerHeight) return closeNote();
-		}
+		if (closeOutOfSight()) return;
 		if (!focused) return;
 		const r = live.get(focused);
 		const rect = r && r.getBoundingClientRect();
@@ -874,6 +906,7 @@
 			layoutQueued = false;
 			renderTicks();
 			paintFills();
+			closeOutOfSight();
 		});
 	};
 	addEventListener("resize", relayout);
@@ -881,6 +914,10 @@
 	// ring without a scroll of the window.
 	document.addEventListener("scroll", (event) => { if (event.target !== document && openMark) relayout(); }, { capture: true, passive: true });
 	new ResizeObserver(relayout).observe(document.body);
+	// The card is outside the body: the note box resized by hand, or a note
+	// grown, lays it out again, so a card above its highlight never grows
+	// down over it.
+	new ResizeObserver(() => { if (openMark) layoutCard(); }).observe(card);
 
 	// ---------------------------------------------------------- Keys
 	// Not from a field, and not from a dialog: the image viewer closes on
@@ -903,20 +940,29 @@
 			if (undo()) event.preventDefault();
 			return;
 		}
-		if (event.metaKey || event.ctrlKey || event.altKey) return;
+		const plain = !event.metaKey && !event.ctrlKey && !event.altKey;
+		// A character typed with Option on a Mac, or AltGr (Ctrl+Alt) on
+		// Windows, is still typing; Cmd or Ctrl alone is a shortcut.
+		const typed = !event.metaKey && (!event.ctrlKey || event.altKey);
 		const native = (event.key === "Enter" || event.key === " ") && event.target.closest && event.target.closest("a, summary, button");
-		if (event.key === "Escape" && openMark) {
+		if (event.key === "Escape" && openMark && plain) {
 			closeNote();
 			return event.preventDefault();
 		}
 		if (openMark && cardMode === "view" && !native && getSelection().isCollapsed) {
 			const k = event.key;
-			if (k === "Backspace" || k === "Delete") removeMark(openMark.uid);
-			else if (k === "Enter") setMode("edit");
+			if (plain && (k === "Backspace" || k === "Delete")) {
+				removeMark(openMark.uid);
+				return event.preventDefault();
+			}
+			if (plain && k === "Enter") {
+				setMode("edit");
+				return event.preventDefault();
+			}
 			// No preventDefault: the key lands in the box focused here.
-			else if ([...k].length === 1 && !/^[\s[\]]$/.test(k)) return setMode("edit");
-			if (["Backspace", "Delete", "Enter"].includes(k)) return event.preventDefault();
+			if (typed && [...k].length === 1 && !/^[\s[\]]$/.test(k)) return setMode("edit");
 		}
+		if (!plain) return;
 		if (event.key === "m" || event.key === "M") setMarking(!marking);
 		else if ((event.key === "h" || event.key === "H") && selectionRange()) create();
 		else if (event.key === "]" || event.key === "[") step(event.key === "]" ? 1 : -1);
