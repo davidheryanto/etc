@@ -1597,13 +1597,45 @@ html.marking main ::selection {
 	outline: 0;
 }
 
+.marks-note textarea[hidden] {
+	display: none;
+}
+
+/* The note while the card is only being read, set as the box sets it, so
+   turning to edit it moves no words. */
+.marks-view {
+	box-sizing: border-box;
+	max-height: 12em;
+	overflow: auto;
+	padding: 6px 8px;
+	border-radius: 6px;
+	background: var(--canvas);
+	color: var(--ink);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	cursor: text;
+}
+
+.marks-view.empty {
+	color: var(--text-secondary);
+}
+
+.marks-view[hidden] {
+	display: none;
+}
+
 .marks-row {
 	display: flex;
 	justify-content: space-between;
 	margin-top: 6px;
 }
 
+/* A key's icon is centred on its label by the flex, not by a font's
+   idea of where a ↵ sits. */
 .marks-text {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
 	padding: 2px 4px;
 	appearance: none;
 	border: 0;
@@ -1614,6 +1646,11 @@ html.marking main ::selection {
 	cursor: pointer;
 }
 
+.marks-text[hidden],
+.marks-text kbd[hidden] {
+	display: none;
+}
+
 .marks-text:hover,
 .marks-text:focus-visible {
 	color: var(--ink);
@@ -1621,9 +1658,55 @@ html.marking main ::selection {
 }
 
 .marks-text kbd {
-	margin-left: 4px;
+	display: inline-flex;
+	align-items: center;
 	font: inherit;
 	opacity: 0.6;
+}
+
+/* The selected highlight: a ring per line it runs over, its inner edge
+   on the fill's, so no sliver of page shows between them (clear of the
+   text by 2px at the sides and 1px above and below, the gap read as a
+   rendering fault). 3.7:1 against the light page, 11:1 against the dark. */
+.marks-ring {
+	position: absolute;
+	z-index: 2;
+	box-sizing: content-box;
+	margin: -1.5px 0 0 -1.5px;
+	padding: 0;
+	border: 1.5px solid light-dark(rgb(176 122 0), rgb(255 205 60));
+	border-radius: 4px;
+	pointer-events: none;
+}
+
+/* "Highlight deleted · Undo", for a few seconds after a removal. */
+.marks-toast {
+	position: fixed;
+	left: 50%;
+	bottom: 24px;
+	z-index: 5;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 6px 6px 6px 12px;
+	border-radius: 8px;
+	transform: translateX(-50%);
+	background: var(--ink);
+	color: var(--plane);
+	box-shadow: 0 6px 20px rgb(0 0 0 / 0.2);
+	font: 400 13px/1.2 var(--sans);
+	letter-spacing: var(--track);
+}
+
+.marks-toast[hidden] {
+	display: none;
+}
+
+.marks-toast .marks-text,
+.marks-toast .marks-text:hover,
+.marks-toast .marks-text:focus-visible {
+	color: var(--plane);
+	font-weight: 600;
 }
 
 @media print {

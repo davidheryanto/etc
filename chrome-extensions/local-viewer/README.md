@@ -320,26 +320,36 @@ this file only, and come back when you open it again.
   highlight. To highlight one selection without turning the mode on, press
   **H**. A highlight snaps to whole words and stays within one paragraph,
   list item or table cell. Press **M** or **Esc** to leave marker mode.
-- **Note:** click a highlight to open its note in the margin. The note saves
-  as you type. **Esc**, **⌘↵** (**Ctrl+↵** on Windows and Linux) or a click
-  elsewhere closes it. A highlight with a note is underlined. **Remove
-  highlight** in the same card deletes it.
+- **Select:** click a highlight to select it. It gets a ring, and its card
+  opens in the margin with its note and **Delete**, **Copy** and **Note**.
+  **Esc** or a click elsewhere closes the card.
+- **Delete:** with a highlight selected, press **Backspace** or **Delete**,
+  or click **Delete** in its card. For ten seconds afterwards, **Undo** in
+  the message at the bottom, or **⌘Z** (**Ctrl+Z** on Windows and Linux),
+  brings it back with its note.
+- **Note:** with a highlight selected, press **↵**, start typing, click the
+  note, or click the highlight again (a double-click works too). The note
+  saves as you type. **Esc**, **⌘↵** (**Ctrl+↵**) or a click elsewhere
+  closes it. A highlight with a note is underlined. While a card is open,
+  every key that types a character starts the note, **M** and **H**
+  included, except **Space**, **[** and **]**, and except while text is
+  selected.
 - **Find:** each highlight has a tick on the window's right edge. Click a
-  tick to jump to its highlight, and click it again to open its note, which
-  is the way in for a highlight inside a link, where a click follows the
-  link. **]** and **[** step to the next and
-  previous highlight; the one you land on is drawn stronger, and a counter
-  in the corner shows where you are. The steps stop at the first and last
-  highlight; they do not wrap around.
+  tick to jump to its highlight and select it, and click it again to edit
+  its note, which is the way in for a highlight inside a link, where a click
+  follows the link. **]** and **[** step to the next and previous highlight
+  and select it; a counter in the corner shows where you are. The steps
+  stop at the first and last highlight; they do not wrap around.
 - **Copy:** the copy button beside the pen, shown once the document has
   highlights, copies them as Markdown: each passage as a quote under its
-  section heading, with its note below it.
+  section heading, with its note below it. **Copy** in a highlight's card
+  copies just that one, the same way.
 
 When the file changes, each highlight is found again by its words and the
 words around it. A highlight whose passage was reworded or deleted is no
 longer shown, but it is kept, and listed under **No longer in the file**
 when you copy. Such highlights appear as hollow ticks at the foot of the
-column; click one to read its note or remove it. Selecting over an existing
+column; click one to read its note or delete it. Selecting over an existing
 highlight does not add a second one.
 
 Two tabs on the same file share its highlights; a change in one shows in

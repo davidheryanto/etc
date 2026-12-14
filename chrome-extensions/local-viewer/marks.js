@@ -11,9 +11,18 @@
 // in which every selection becomes a highlight; H highlights the current
 // selection once without it. A highlight snaps to whole words and stays in
 // the block (paragraph, item, cell) the selection began in, not counting a
-// list nested in it, so a quote never glues two together. Clicking a
-// highlight opens its note, which saves as you type; Escape, Cmd/Ctrl+Enter
-// or a click elsewhere closes it.
+// list nested in it, so a quote never glues two together.
+//
+// Working with one: a click selects it, drawn with a ring, and shows its
+// card in the margin: the note as text, and Delete, Copy and Note. Backspace
+// or Delete removes it, with an Undo (and Cmd/Ctrl+Z) for a few seconds;
+// Enter, a click on the note, a second click on the highlight, or simply
+// typing edits the note, which saves as you type; Escape, Cmd/Ctrl+Enter or
+// a click elsewhere closes the card. Chosen with a prototype of four ways
+// (prototype/highlight-actions): over a card that opens straight into the
+// note, where Backspace can only edit it; a selection with no card, where a
+// note is out of sight; and a toolbar above the passage, which covers the
+// line before it.
 //
 // Painting: the CSS Custom Highlight API, so the rendered DOM is never
 // touched and nothing content.js builds has to know. A live re-render
@@ -29,8 +38,9 @@
 // the worker could not write it.
 //
 // Finding them: a tick per highlight on the window's right edge, and [ / ]
-// to step through them in order. Steps do not wrap: at either end the
-// counter says so, where a jump back to the top read as a glitch.
+// to step through them in order, each landing as a click does. Steps do
+// not wrap: at either end the counter says so, where a jump back to the top
+// read as a glitch.
 (() => {
 	// Loaded before content.js, so <main> is not built yet: the observer at
 	// the end paints once it is, and again after every re-render.
@@ -114,6 +124,11 @@
 
 	// ---------------------------------------------------------- Paint
 	let focused = null; // uid of the highlight [ or ] last landed on
+	// Where the last selected highlight starts, kept once its card closes
+	// or it is deleted, so ] and [ go on from there: from the window's top
+	// instead, they landed on it again. Let go of, as focus is, once it is
+	// scrolled away from, and at a re-render, which replaces its text.
+	let place = null;
 	// What the ranges were found for: marks are looked for again only when
 	// the document was re-rendered or a mark came or went, not for a note;
 	// and nothing is redrawn for a list that changed nothing drawn, as the
@@ -124,6 +139,7 @@
 		const view = anchors + marks.map((m) => (noteOf(m).trim() ? 1 : 0)).join("");
 		if (!rendered && view === drawn) return;
 		drawn = view;
+		if (rendered) place = null;
 		if (rendered || anchors !== found) {
 			found = anchors;
 			live.clear();
@@ -159,6 +175,28 @@
 			t.classList.toggle("noted", noted.has(t.dataset.uid));
 			t.classList.toggle("current", t.dataset.uid === focused);
 		}
+		drawRing();
+	};
+	// The selected highlight, the one whose card is showing, is ringed: a
+	// fill a shade stronger alone did not tell it from the rest. A box per
+	// line it runs over, the pieces of one line (bold, a code span) joined.
+	const drawRing = () => {
+		const r = openMark && live.get(openMark.uid);
+		const lines = [];
+		for (const b of r ? r.getClientRects() : []) {
+			if (!b.width) continue;
+			const line = lines.find((l) => Math.abs(l.top - b.top) < b.height / 2);
+			if (!line) lines.push({ left: b.left, right: b.right, top: b.top, bottom: b.bottom });
+			else Object.assign(line, { left: Math.min(line.left, b.left), right: Math.max(line.right, b.right), top: Math.min(line.top, b.top), bottom: Math.max(line.bottom, b.bottom) });
+		}
+		ring.replaceChildren(...lines.map((l) => {
+			const box = el("div", "marks-ring");
+			box.style.left = l.left + scrollX + "px";
+			box.style.top = l.top + scrollY + "px";
+			box.style.width = l.right - l.left + "px";
+			box.style.height = l.bottom - l.top + "px";
+			return box;
+		}));
 	};
 
 	// ---------------------------------------------------------- Storage
@@ -181,6 +219,7 @@
 			} else {
 				openMark = m;
 				if (!unsaved.has(m.uid) && area.value !== m.note) area.value = m.note;
+				if (cardMode === "view") showNote();
 			}
 		}
 		paint();
@@ -329,8 +368,8 @@
 		if (html) e.innerHTML = html;
 		return e;
 	};
-	const svg = (paths) =>
-		'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" ' +
+	const svg = (paths, size = 16) =>
+		`<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.8" ` +
 		`stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 	const PEN = svg('<path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/>');
 	const COPY = svg('<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>');
@@ -398,47 +437,106 @@
 	});
 
 	// ---------------------------------------------------------- Note
+	// A card for the selected highlight, in two states: reading, with the
+	// note as text and the actions, where Backspace removes the highlight;
+	// and editing, with the cursor in the note, where Backspace is the box's.
+	const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
+	// The keys as icons, centred on the label by the row's flex: the ↵ and ⌫
+	// characters come from a fallback font, which set them off the label's
+	// middle.
+	const ENTER = svg('<path d="M9 10 4 15l5 5"/><path d="M20 4v7a4 4 0 0 1-4 4H4"/>', 12);
+	const BACK = svg('<path d="M10 5a2 2 0 0 0-1.34.52l-6.33 5.74a1 1 0 0 0 0 1.48l6.33 5.74A2 2 0 0 0 10 19h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2z"/><path d="m12 9 6 6"/><path d="m18 9-6 6"/>', 12);
+	const button = (html, label, name = "") => {
+		const b = el("button", "marks-text" + name, html);
+		b.type = "button";
+		if (label) b.setAttribute("aria-label", label);
+		return b;
+	};
+	const ring = el("div");
+	ui.append(ring);
 	const card = el("div", "marks-note");
 	card.hidden = true;
 	const cardQuote = el("div", "marks-quote");
+	const view = el("div", "marks-view");
+	view.title = "Edit note (Enter)";
 	const area = el("textarea");
 	area.placeholder = "Note to self";
 	area.rows = 3;
 	area.setAttribute("aria-label", "Note");
 	const row = el("div", "marks-row");
-	const remove = el("button", "marks-text", "Remove highlight");
-	remove.type = "button";
-	const done = el("button", "marks-text", "Done " + (/Mac|iPhone|iPad/.test(navigator.platform) ? "<kbd>⌘↵</kbd>" : "<kbd>Ctrl+↵</kbd>"));
-	done.type = "button";
-	row.append(remove, done);
-	card.append(cardQuote, area, row);
+	const remove = button(`Delete<kbd>${BACK}</kbd>`, "Delete highlight", " marks-delete");
+	const copyOne = button("Copy", "Copy highlight as Markdown", " marks-copy");
+	const edit = button(`Note<kbd>${ENTER}</kbd>`, "Edit note", " marks-edit");
+	const done = button(`Done<kbd>${MAC ? "⌘" : "Ctrl+"}${ENTER}</kbd>`, "", " marks-done");
+	row.append(remove, copyOne, edit, done);
+	card.append(cardQuote, view, area, row);
 	ui.append(card);
 	let openMark = null;
+	let cardMode = "view";
 	// Words typed in a card and not yet written, by uid: kept until a write
 	// of those very words is answered, so a write that fails leaves them
 	// here, in the box or for the card's next opening, to go again.
 	const unsaved = new Map();
 	const sending = new Map(); // uid → the words on their way, not to send twice
-	// In the margin beside the highlight where there is room for it, else
-	// under it; for a mark no longer in the file, in the bottom right corner
-	// by its hollow tick.
-	const openNote = (m) => {
-		closeNote();
-		openMark = m;
-		cardQuote.textContent = clip(m.quote, 140);
-		area.value = noteOf(m);
-		card.hidden = false;
+	const showNote = () => {
+		const note = noteOf(openMark).trim();
+		view.textContent = note || "Add a note…";
+		view.classList.toggle("empty", !note);
+	};
+	const setMode = (mode) => {
+		cardMode = mode;
+		const reading = mode === "view";
+		view.hidden = copyOne.hidden = edit.hidden = !reading;
+		area.hidden = done.hidden = reading;
+		remove.querySelector("kbd").hidden = !reading;
+		if (reading) showNote();
+		else {
+			area.focus({ preventScroll: true });
+			area.setSelectionRange(area.value.length, area.value.length);
+		}
+		// The box is taller than the note as text.
+		layoutCard();
+	};
+	// Never over the highlight: in the margin beside it, right of the
+	// widest thing on its row (a wide table or code block reaches past the
+	// text column), where there is room; else under it, or over it when
+	// there is no room under it, as a popover flips; for a mark no longer in
+	// the file, in the bottom right corner by its hollow tick.
+	const layoutCard = () => {
+		const m = openMark;
 		const width = document.documentElement.clientWidth;
 		const r = live.get(m.uid);
 		const rect = r && r.getBoundingClientRect();
-		const x = (main() ? main().getBoundingClientRect().right : innerWidth) + 24;
+		const root = main();
+		let edge = root ? root.getBoundingClientRect().right : innerWidth;
+		for (let e = r && r.startContainer.parentElement; e && root && root.contains(e) && e !== root; e = e.parentElement) {
+			edge = Math.max(edge, e.getBoundingClientRect().right);
+		}
+		const x = edge + 24, w = card.offsetWidth, h = card.offsetHeight;
 		let left, top;
-		if (!rect) [left, top] = [width - card.offsetWidth - 32, innerHeight - card.offsetHeight - 24];
-		else if (x + card.offsetWidth + 16 <= width) [left, top] = [x, rect.top - 8];
-		else [left, top] = [Math.max(8, Math.min(rect.left, width - card.offsetWidth - 8)), rect.bottom + 8];
+		if (!rect) [left, top] = [width - w - 32, innerHeight - h - 24];
+		else if (x + w + 16 <= width) [left, top] = [x, rect.top - 8];
+		else {
+			left = Math.max(8, Math.min(rect.left, width - w - 8));
+			top = rect.bottom + h + 8 > innerHeight && rect.top - h - 8 >= 0 ? rect.top - h - 8 : rect.bottom + 8;
+		}
 		card.style.left = left + scrollX + "px";
 		card.style.top = top + scrollY + "px";
-		area.focus({ preventScroll: true });
+	};
+	const openNote = (m, mode = "view") => {
+		closeNote();
+		openMark = m;
+		const r = live.get(m.uid);
+		if (r) {
+			focused = m.uid;
+			place = r.cloneRange();
+			place.collapse(true);
+		}
+		cardQuote.textContent = clip(m.quote, 140);
+		area.value = noteOf(m);
+		card.hidden = false;
+		setMode(mode);
+		paintFills();
 	};
 	let typing = 0;
 	// Writes the open card's words, if it holds any not yet written and not
@@ -454,12 +552,16 @@
 			if (ok && unsaved.get(id) === note) unsaved.delete(id);
 		});
 	};
+	// Closing lets go of the highlight too, so nothing stays drawn as
+	// selected with no card to say why.
 	const closeNote = (save = true) => {
 		if (!openMark) return;
 		if (save) flush();
 		clearTimeout(typing);
 		card.hidden = true;
+		if (focused === openMark.uid) focused = null;
 		openMark = null;
+		paintFills();
 	};
 	area.addEventListener("input", () => {
 		if (!openMark) return;
@@ -470,7 +572,7 @@
 		clearTimeout(typing);
 		typing = setTimeout(flush, 300);
 	});
-	// From the box or either button.
+	// From the box or any button.
 	card.addEventListener("keydown", (event) => {
 		if (event.key === "Escape" || (event.key === "Enter" && (event.metaKey || event.ctrlKey))) {
 			event.preventDefault();
@@ -478,17 +580,68 @@
 			closeNote();
 		}
 	});
+	view.addEventListener("click", () => setMode("edit"));
+	edit.addEventListener("click", () => setMode("edit"));
 	done.addEventListener("click", () => closeNote());
-	remove.addEventListener("click", () => {
-		const id = openMark.uid;
-		closeNote(false);
-		unsaved.delete(id);
-		commit({ kind: "remove", uid: id });
+	remove.addEventListener("click", () => removeMark(openMark.uid));
+	// One highlight's entry, as the export writes it.
+	copyOne.addEventListener("click", (event) => {
+		if (event.detail) copyOne.blur();
+		const said = (text) => {
+			copyOne.textContent = text;
+			clearTimeout(copyOne.timer);
+			copyOne.timer = setTimeout(() => (copyOne.textContent = "Copy"), 1200);
+		};
+		navigator.clipboard.writeText(entryOf(openMark).join("\n") + "\n").then(() => said("Copied"), () => said("Copy failed"));
 	});
 	// Leaving the tab or the page within the save delay keeps the last words:
 	// the change is handed to the worker before the page goes.
 	document.addEventListener("visibilitychange", () => { if (document.hidden) flush(); });
 	addEventListener("pagehide", flush);
+
+	// Removing one is a key away, so it can be taken back: for a few
+	// seconds, Undo or Cmd/Ctrl+Z adds the same mark again, with its note
+	// and any words not yet written. Its uid comes from where it is, so it
+	// is the same highlight, and a remove that failed leaves no twin.
+	const toast = el("div", "marks-toast");
+	toast.hidden = true;
+	toast.setAttribute("role", "status");
+	const undoButton = button(`Undo<kbd>${MAC ? "⌘Z" : "Ctrl+Z"}</kbd>`, "", " marks-undo");
+	toast.append(el("span", "", "Highlight deleted"), undoButton);
+	ui.append(toast);
+	let removed = null;
+	const hideToast = () => {
+		clearTimeout(toast.timer);
+		toast.hidden = true;
+		removed = null;
+	};
+	const removeMark = (uid) => {
+		const m = byUid(uid);
+		if (!m) return;
+		const gone = { ...m, note: noteOf(m) };
+		closeNote(false);
+		unsaved.delete(uid);
+		removed = gone;
+		toast.hidden = false;
+		clearTimeout(toast.timer);
+		toast.timer = setTimeout(hideToast, 10000);
+		commit({ kind: "remove", uid }).then((ok) => { if (!ok && removed === gone) hideToast(); });
+	};
+	// Shown again where it came back, scrolled to if the reader has moved
+	// on, so its card is never out of sight.
+	const undo = () => {
+		if (!removed) return false;
+		const m = removed;
+		hideToast();
+		commit({ kind: "add", mark: m });
+		const back = byUid(m.uid);
+		const r = live.get(m.uid);
+		const b = r && r.getBoundingClientRect();
+		if (b && (b.bottom < 0 || b.top > innerHeight)) scrollTo({ top: b.top + scrollY - innerHeight / 3, behavior: "instant" });
+		if (back) openNote(back);
+		return true;
+	};
+	undoButton.addEventListener("click", undo);
 
 	// The highlight under a point, if any.
 	const markAt = (x, y) => {
@@ -503,19 +656,24 @@
 		}
 		return null;
 	};
-	// A plain click on highlighted text opens its note. A click that ends a
-	// drag, or lands on a link, a summary or a button, does what it always
-	// did; a highlight there opens from its tick instead. The pen, the copy
-	// button and the ticks close a card themselves.
+	// A plain click on highlighted text selects it and shows its card; on
+	// the one already selected, or a double-click, it edits the note. A
+	// click elsewhere closes the card. A click that ends a drag, or lands on
+	// a link, a summary or a button, does what it always did; a highlight
+	// there opens from its tick instead. The pen, the copy button and the
+	// ticks close a card themselves.
 	document.addEventListener("click", (event) => {
 		if (event.target.closest(".marks-ui")) return;
-		if (openMark) {
-			closeNote();
+		const m = event.target.closest("a, summary, button, input") ? null : markAt(event.clientX, event.clientY);
+		if (m && openMark && m.uid === openMark.uid && (getSelection().isCollapsed || event.detail > 1)) {
+			// The double-click's word selection is not wanted.
+			if (event.detail > 1) getSelection().removeAllRanges();
+			// While editing too: the click took the box's focus.
+			setMode("edit");
 			return;
 		}
-		if (!getSelection().isCollapsed || event.target.closest("a, summary, button, input")) return;
-		const m = markAt(event.clientX, event.clientY);
-		if (m) openNote(m);
+		closeNote();
+		if (m && getSelection().isCollapsed) openNote(m);
 	});
 	let hoverQueued = false;
 	document.addEventListener("mousemove", (event) => {
@@ -553,13 +711,13 @@
 			})
 			.filter((x) => x.shown);
 	};
-	// Opens any fold around the highlight first, so the jump lands on it.
+	// Opens any fold around the highlight first, so the jump lands on it,
+	// and selects it there, card and all, as a click would.
 	const jump = (item, list) => {
-		focused = item.m.uid;
 		for (let d = item.r.startContainer.parentElement.closest("details"); d; d = d.parentElement && d.parentElement.closest("details")) d.open = true;
 		const top = item.r.getBoundingClientRect().top + scrollY;
 		scrollTo({ top: top - innerHeight / 3, behavior: "instant" });
-		paintFills();
+		openNote(item.m);
 		say(`${list.findIndex((x) => x.m.uid === item.m.uid) + 1} / ${list.length}`);
 	};
 	const step = (dir) => {
@@ -568,6 +726,12 @@
 		const at = focused ? list.findIndex((x) => x.m.uid === focused) : -1;
 		let target;
 		if (at >= 0) target = list[at + dir];
+		// Closed or deleted since: the next one on from where it started.
+		else if (place) {
+			const after = (x) => x.r.compareBoundaryPoints(Range.START_TO_START, place) > 0;
+			const before = (x) => x.r.compareBoundaryPoints(Range.START_TO_START, place) < 0;
+			target = dir > 0 ? list.find(after) : [...list].reverse().find(before);
+		}
 		// Nothing landed on yet, or scrolled away from it: ] takes the first
 		// highlight from the window's top edge down, [ the last one above it.
 		else target = dir > 0 ? list.find((x) => x.top >= scrollY) : [...list].reverse().find((x) => x.top < scrollY);
@@ -575,20 +739,27 @@
 		jump(target, list);
 	};
 	// Focus lasts while the highlight is on screen; scrolled away, the next
-	// step starts from where the reader now is.
+	// step starts from where the reader now is, and a card only being read
+	// closes, so a Backspace never removes a highlight out of sight. A note
+	// being typed stays open.
 	addEventListener("scroll", () => {
+		if (place) {
+			const p = place.getBoundingClientRect();
+			if (p.bottom < 0 || p.top > innerHeight) place = null;
+		}
 		if (!focused) return;
 		const r = live.get(focused);
 		const rect = r && r.getBoundingClientRect();
 		if (!rect || rect.bottom < 0 || rect.top > innerHeight) {
+			if (openMark && openMark.uid === focused && cardMode === "view") return closeNote();
 			focused = null;
 			paintFills();
 		}
 	}, { passive: true });
 	const TICK = 9; // px a tick's button takes, and the least gap between two
-	// A first click on a tick jumps there; a click on the one already landed
-	// on opens its note, the way in for a highlight inside a link. Its
-	// noted and current states are paintFills'.
+	// A first click on a tick jumps there and selects it; a click on the one
+	// whose card is showing edits its note, the way in for a highlight
+	// inside a link. Its noted and current states are paintFills'.
 	const tick = (className, top, title, onClick) => {
 		const t = el("button", "marks-tick" + className);
 		t.type = "button";
@@ -624,20 +795,21 @@
 		ticks.replaceChildren(
 			...list.map((item, i) => {
 				const t = tick("", tops[i], clip(item.m.quote, 80), () => {
-					const again = focused === item.m.uid && !openMark;
-					closeNote();
-					if (again) openNote(item.m);
+					if (openMark && openMark.uid === item.m.uid) setMode("edit");
 					else jump(item, list);
 				});
 				t.dataset.uid = item.m.uid;
 				t.setAttribute("aria-label", "Go to highlight: " + t.title);
 				return t;
 			}),
-			// The lost, hollow at the foot of the column. Clicking one opens
-			// its card, the only place one can be removed, so a reworded
-			// passage does not linger forever.
+			// The lost, hollow at the foot of the column. Clicking one shows
+			// its card, the only way to one, so a reworded passage can be
+			// removed and does not linger forever.
 			...lost.map((m, i) => {
-				const t = tick(" gone", innerHeight - 20 - i * TICK, "No longer in the file: " + clip(m.quote, 60), () => openNote(m));
+				const t = tick(" gone", innerHeight - 20 - i * TICK, "No longer in the file: " + clip(m.quote, 60), () => {
+					if (openMark && openMark.uid === m.uid) setMode("edit");
+					else openNote(m);
+				});
 				t.setAttribute("aria-label", t.title);
 				return t;
 			}),
@@ -655,15 +827,46 @@
 		});
 	};
 	addEventListener("resize", relayout);
+	// A code block or wide table scrolled sideways moves the text under the
+	// ring without a scroll of the window.
+	document.addEventListener("scroll", (event) => { if (event.target !== document && openMark) relayout(); }, { capture: true, passive: true });
 	new ResizeObserver(relayout).observe(document.body);
 
 	// ---------------------------------------------------------- Keys
 	// Not from a field, and not from a dialog: the image viewer closes on
 	// any key without stopping it, and the key that closed it is not an
 	// instruction to the page behind.
+	//
+	// With a card being read: Backspace or Delete removes its highlight,
+	// Enter edits the note, Escape closes the card, and any other character
+	// starts the note with itself, as typing into a spreadsheet cell does;
+	// letters too, M and H among them, since with a card showing the reader
+	// is at that highlight. Not Space, which scrolls, nor [ and ], which
+	// step on; and none of it while text is selected, where H highlights
+	// the selection as ever. Enter or Space on a focused link, summary or button keeps its
+	// own action. Cmd/Ctrl+Z takes back the last removal while its Undo
+	// shows; in the note box it is the box's own undo.
 	document.addEventListener("keydown", (event) => {
-		if (event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented) return;
+		if (event.defaultPrevented) return;
 		if (event.target.closest && event.target.closest("input, textarea, select, [contenteditable], dialog")) return;
+		if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "z") {
+			if (undo()) event.preventDefault();
+			return;
+		}
+		if (event.metaKey || event.ctrlKey || event.altKey) return;
+		const native = (event.key === "Enter" || event.key === " ") && event.target.closest && event.target.closest("a, summary, button");
+		if (event.key === "Escape" && openMark) {
+			closeNote();
+			return event.preventDefault();
+		}
+		if (openMark && cardMode === "view" && !native && !selectionRange()) {
+			const k = event.key;
+			if (k === "Backspace" || k === "Delete") removeMark(openMark.uid);
+			else if (k === "Enter") setMode("edit");
+			// No preventDefault: the key lands in the box focused here.
+			else if ([...k].length === 1 && !/^[\s[\]]$/.test(k)) return setMode("edit");
+			if (["Backspace", "Delete", "Enter"].includes(k)) return event.preventDefault();
+		}
 		if (event.key === "m" || event.key === "M") setMarking(!marking);
 		else if ((event.key === "h" || event.key === "H") && selectionRange()) create();
 		else if (event.key === "]" || event.key === "[") step(event.key === "]" ? 1 : -1);
@@ -685,6 +888,13 @@
 			// Nor a bare address, which a renderer would make a link.
 			.replace(/\/\//g, "\\/\\/")
 			.replace(/\bwww\./gi, (w) => w.slice(0, 3) + "\\.");
+	// One highlight: its passage as a quote, its note below. Words typed
+	// and not yet written count, as everywhere.
+	const entryOf = (m) => {
+		const out = m.quote.split("\n").map((l) => "> " + literal(l));
+		const note = noteOf(m).trim();
+		return note ? [...out, "", note] : out;
+	};
 	const exportMarkdown = () => {
 		const root = main();
 		const headings = root ? [...root.querySelectorAll("h1, h2, h3, h4, h5, h6")] : [];
@@ -694,10 +904,7 @@
 		const gone = marks.filter((m) => !live.has(m.uid));
 		const date = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 		const lines = [`# Highlights: ${literal(document.title || file)}`, "", `From \`${file.replace(/`/g, "")}\`, ${date}.`];
-		const entry = (m) => {
-			lines.push("", ...m.quote.split("\n").map((l) => "> " + literal(l)));
-			if (m.note.trim()) lines.push("", m.note.trim());
-		};
+		const entry = (m) => lines.push("", ...entryOf(m));
 		let section;
 		for (const m of inFile) {
 			const r = live.get(m.uid);

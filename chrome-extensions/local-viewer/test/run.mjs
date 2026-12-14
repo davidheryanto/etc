@@ -1243,24 +1243,33 @@ const cases = {
 			await wait(10);
 			key("Escape");
 			const afterMarker = { count: window.__store[KEY].length, marking: document.documentElement.classList.contains("marking") };
-			// A click on a highlight opens its note; Ctrl+Enter saves and shuts it.
+			// A click on a highlight selects it, ringed, and shows its card
+			// being read, the box not taken; Enter edits the note, and
+			// Ctrl+Enter saves and shuts it.
 			const target = [...CSS.highlights.get("lv-mark")].find((x) => x.toString() === "pick these words");
 			target.startContainer.parentElement.scrollIntoView({ block: "center" });
 			await wait(10);
 			const box = target.getBoundingClientRect();
-			document.elementFromPoint(box.left + 4, box.top + box.height / 2).dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: box.left + 4, clientY: box.top + box.height / 2 }));
+			document.elementFromPoint(box.left + 4, box.top + box.height / 2).dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1, clientX: box.left + 4, clientY: box.top + box.height / 2 }));
 			const card = document.querySelector(".marks-note");
-			const opened = !card.hidden && document.querySelector(".marks-quote").textContent;
 			const area = card.querySelector("textarea");
+			const opened = !card.hidden && document.querySelector(".marks-quote").textContent;
+			const reading = { view: document.querySelector(".marks-view").textContent, box: area.hidden, focus: document.activeElement === area, rings: document.querySelectorAll(".marks-ring").length, current: painted("lv-mark-current") };
+			key(" ");
+			const spaceKept = document.querySelector(".marks-view").hidden;
+			key("Enter");
+			const editing = { box: !area.hidden, focus: document.activeElement === area };
 			area.value = "check this"; area.dispatchEvent(new Event("input", { bubbles: true }));
 			area.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true, cancelable: true }));
 			await wait(10);
-			const note = { hidden: card.hidden, stored: window.__store[KEY].find((m) => m.quote === "pick these words").note, underlined: painted("lv-mark-noted") };
+			const note = { hidden: card.hidden, stored: window.__store[KEY].find((m) => m.quote === "pick these words").note, underlined: painted("lv-mark-noted"), rings: document.querySelectorAll(".marks-ring").length, current: painted("lv-mark-current") };
 			// [ and ]: in document order, the landed one painted as current,
 			// no wrap at the end.
 			scrollTo(0, 0);
 			const steps = [];
-			for (let i = 0; i < 4; i++) { key("]"); await wait(20); steps.push([painted("lv-mark-current").join(), document.querySelector(".marks-counter").textContent]); }
+			// From the last one selected ("pick these words", its card closed
+			// since): back one, then on to the end.
+			for (const k of ["[", "]", "]", "]"]) { key(k); await wait(20); steps.push([painted("lv-mark-current").join(), document.querySelector(".marks-counter").textContent]); }
 			const ticks = document.querySelectorAll(".marks-tick:not(.gone)").length;
 			// A live re-render: one passage reworded, so it is reported, not lost.
 			window.__next = ${JSON.stringify(MARKS_SOURCE)}.replace("pick these words", "pick other words");
@@ -1277,7 +1286,7 @@ const cases = {
 			const goneBefore = gone().length;
 			gone()[0].click();
 			const goneCard = document.querySelector(".marks-quote").textContent;
-			document.querySelector(".marks-note .marks-text").click();
+			key("Backspace");
 			await wait(10);
 			const goneAfter = { ticks: gone().length, stored: window.__store[KEY].map((m) => m.quote) };
 			// Selecting over a highlight adds no twin.
@@ -1290,7 +1299,8 @@ const cases = {
 			// right after the last key, shuts it at once.
 			const sameRange = [...CSS.highlights.get("lv-mark"), ...CSS.highlights.get("lv-mark-current")].find((x) => x.toString() === "the same phrase");
 			const sb = sameRange.getBoundingClientRect();
-			document.elementFromPoint(sb.left + 4, sb.top + sb.height / 2).dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: sb.left + 4, clientY: sb.top + sb.height / 2 }));
+			document.elementFromPoint(sb.left + 4, sb.top + sb.height / 2).dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1, clientX: sb.left + 4, clientY: sb.top + sb.height / 2 }));
+			key("Enter");
 			const ta = document.querySelector(".marks-note textarea");
 			const echoes = [];
 			for (const t of ["F", "Fo", "Foc"]) {
@@ -1309,17 +1319,23 @@ const cases = {
 			// the stored list, so the other tab's mark survives both.
 			const opsBefore = window.__marksOps;
 			const otherTab = (change) => { window.__store[KEY] = change(window.__store[KEY]); for (const f of window.__storeListeners) f({ [KEY]: { newValue: window.__store[KEY] } }, "local"); };
-			const openOn = (quote) => {
+			// A click selects it; Enter turns its card to the note.
+			const clickOn = (quote, detail = 1) => {
 				const r = [...CSS.highlights.get("lv-mark"), ...CSS.highlights.get("lv-mark-current")].find((x) => x.toString() === quote);
+				if (!r) throw new Error("no highlight " + JSON.stringify(quote) + " among " + JSON.stringify(painted("lv-mark").concat(painted("lv-mark-current"))));
 				r.startContainer.parentElement.scrollIntoView({ block: "center" });
 				const b = r.getBoundingClientRect();
-				document.elementFromPoint(b.left + 4, b.top + b.height / 2).dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: b.left + 4, clientY: b.top + b.height / 2 }));
+				document.elementFromPoint(b.left + 4, b.top + b.height / 2).dispatchEvent(new MouseEvent("click", { bubbles: true, detail, clientX: b.left + 4, clientY: b.top + b.height / 2 }));
+			};
+			const openOn = (quote) => {
+				clickOn(quote);
+				key("Enter");
 				return document.querySelector(".marks-note textarea");
 			};
 			openOn("the same phrase");
 			otherTab((list) => [...list, { uid: "tab-b-1", quote: "Second paragraph", prefix: "", suffix: "", start: 0, note: "", created: 9 }]);
 			await wait(10);
-			document.querySelector(".marks-note .marks-text:last-child").click();
+			document.querySelector(".marks-note .marks-done").click();
 			await wait(10);
 			const untouched = { writes: window.__marksOps - opsBefore, kept: window.__store[KEY].some((m) => m.uid === "tab-b-1") };
 			const ta2 = openOn("the same phrase");
@@ -1329,12 +1345,12 @@ const cases = {
 			dispatchEvent(new Event("pagehide"));
 			await wait(10);
 			const crossTab = { untouched, note: window.__store[KEY].find((m) => m.quote === "the same phrase").note, kept: ["tab-b-1", "tab-b-2"].every((u) => window.__store[KEY].some((m) => m.uid === u)) };
-			document.querySelector(".marks-note .marks-text:last-child").click();
+			document.querySelector(".marks-note .marks-done").click();
 			// Remove, after another tab's change came in while the card was open.
 			openOn("the same phrase");
 			otherTab((list) => list.map((m) => (m.uid === "tab-b-2" ? { ...m, note: "from b" } : m)));
 			await wait(10);
-			document.querySelector(".marks-note .marks-text").click();
+			document.querySelector(".marks-note .marks-delete").click();
 			await wait(10);
 			const removedAfterIncoming = !window.__store[KEY].some((m) => m.quote === "the same phrase");
 			// A drag upward from inside one paragraph into the one above keeps
@@ -1371,8 +1387,8 @@ const cases = {
 			await wait(10);
 			const refreshed = ta3.value;
 			// Esc from one of the card's buttons closes it too.
-			document.querySelector(".marks-note .marks-text").focus();
-			document.querySelector(".marks-note .marks-text").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+			document.querySelector(".marks-note .marks-done").focus();
+			document.querySelector(".marks-note .marks-done").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
 			const escFromButton = document.querySelector(".marks-note").hidden;
 			// Two on one line: ticks that do not cover each other.
 			const tops = [...document.querySelectorAll(".marks-tick:not(.gone)")].filter((t) => t.title === "First" || t.title === "appears here").map((t) => parseFloat(t.style.top));
@@ -1485,14 +1501,87 @@ const cases = {
 			window.__failMarks = true;
 			const ta4 = openOn("First");
 			ta4.value = "draft words"; ta4.dispatchEvent(new Event("input", { bubbles: true }));
-			document.querySelector(".marks-note .marks-text:last-child").click();
+			document.querySelector(".marks-note .marks-done").click();
 			await wait(10);
 			const draftKept = { stored: window.__store[KEY].find((m) => m.quote === "First").note, reopened: openOn("First").value };
 			key("Escape");
 			const failed = { painted: painted("lv-mark").concat(painted("lv-mark-current")).filter((q) => q === "Same words here.").length > 1, said: document.querySelector(".marks-counter").textContent };
-			return { seededPainted, seededWhere, made, marking, afterMarker, opened, note, steps, ticks, rerendered, stored: storedAfterEdit, exported, goneBefore, goneCard, goneAfter, twin, typingSafe, crossTab, removedAfterIncoming, backward, lineOrder, identical, linkCard, dialogKey, refreshed, escFromButton, apart, fold, nested, literalOut, draftKept, autosaveFail, bothFailed, twinAcrossTabs, addressOut, besideImage, driftedOk, onScreen, separate, acrossBold, noRollback, cardKept, twinNote, relativeLinks, failed };
+			// Backspace in the note box is the box's. Words whose save failed
+			// stay unsaved; then, the card read, Backspace deletes the
+			// highlight, and Cmd+Z brings it back with those words, its card
+			// showing again.
+			window.__failMarks = true;
+			const ta7 = openOn("appears here");
+			ta7.value = "kept words"; ta7.dispatchEvent(new Event("input", { bubbles: true }));
+			ta7.dispatchEvent(new KeyboardEvent("keydown", { key: "Backspace", bubbles: true, cancelable: true }));
+			const boxBackspace = window.__store[KEY].some((m) => m.quote === "appears here");
+			ta7.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+			await wait(20);
+			window.__failMarks = false;
+			clickOn("appears here");
+			key("Backspace");
+			await wait(10);
+			const toast = document.querySelector(".marks-toast");
+			const deleted = { stored: window.__store[KEY].some((m) => m.quote === "appears here"), toast: !toast.hidden, card: !document.querySelector(".marks-note").hidden };
+			key("z", { metaKey: true });
+			await wait(10);
+			const undone = { note: (window.__store[KEY].find((m) => m.quote === "appears here") || {}).note, card: !document.querySelector(".marks-note").hidden && document.querySelector(".marks-quote").textContent, toast: !toast.hidden };
+			key("Escape");
+			// A removal that fails, taken back before it has: no twin.
+			window.__failMarks = true;
+			clickOn("appears here");
+			key("Backspace");
+			key("z", { ctrlKey: true });
+			await wait(20);
+			window.__failMarks = false;
+			await wait(10);
+			const noTwin = { stored: window.__store[KEY].filter((m) => m.quote === "appears here").length, painted: painted("lv-mark").concat(painted("lv-mark-current")).filter((q) => q === "appears here").length };
+			key("Escape");
+			// A double-click on a highlight edits its note, without the word
+			// the double-click selected.
+			clickOn("Visit");
+			select(textRange("Visit", 0, 5));
+			clickOn("Visit", 2);
+			const dbl = { box: !document.querySelector(".marks-note textarea").hidden, focus: document.activeElement === document.querySelector(".marks-note textarea"), selection: getSelection().toString() };
+			document.querySelector(".marks-note textarea").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+			// One highlight's Copy writes it as the export does.
+			clickOn("![alt](x.png) <b>");
+			window.__clip = [];
+			document.querySelector(".marks-note .marks-copy").click();
+			for (let i = 0; i < 50 && !window.__clip.length; i++) await wait(20);
+			const copiedOne = window.__clip[0] && window.__clip[0].text;
+			key("Escape");
+			// ] and [ go on from the last one selected once its card is closed
+			// or it is deleted, rather than from the window's top again. (The
+			// first two overlap, another tab's doing, so a click on the second
+			// selects the first: from the fourth on.)
+			const order = [...document.querySelectorAll(".marks-tick:not(.gone)")].map((t) => t.title);
+			const landed = () => (document.querySelector(".marks-note").hidden ? null : document.querySelector(".marks-quote").textContent);
+			clickOn(order[3]); await wait(20);
+			key("Escape"); await wait(20);
+			key("]"); await wait(20);
+			const afterClose = landed();
+			key("Escape"); await wait(20);
+			key("["); await wait(20);
+			const backAfterClose = landed();
+			key("Backspace"); await wait(20);
+			key("]"); await wait(20);
+			const afterDelete = landed();
+			key("z", { metaKey: true }); await wait(20);
+			key("Escape");
+			const stepping = { afterClose: afterClose === order[4], backAfterClose: backAfterClose === order[3], afterDelete: afterDelete === order[4], restored: window.__store[KEY].some((m) => m.quote === order[3]) };
+			// A click on the selected highlight while its note is edited keeps
+			// the box focused; Esc from the page closes the card either way.
+			const ta8 = openOn("Visit");
+			ta8.blur();
+			clickOn("Visit");
+			const refocused = document.activeElement === ta8 && !ta8.hidden;
+			ta8.blur();
+			key("Escape");
+			const escFromPage = document.querySelector(".marks-note").hidden;
+			return { stepping, refocused, escFromPage, reading, spaceKept, editing, boxBackspace, deleted, undone, noTwin, dbl, copiedOne, seededPainted, seededWhere, made, marking, afterMarker, opened, note, steps, ticks, rerendered, stored: storedAfterEdit, exported, goneBefore, goneCard, goneAfter, twin, typingSafe, crossTab, removedAfterIncoming, backward, lineOrder, identical, linkCard, dialogKey, refreshed, escFromButton, apart, fold, nested, literalOut, draftKept, autosaveFail, bothFailed, twinAcrossTabs, addressOut, besideImage, driftedOk, onScreen, separate, acrossBold, noRollback, cardKept, twinNote, relativeLinks, failed };
 		}`,
-		check: ({ seededPainted, seededWhere, made, marking, afterMarker, opened, note, steps, ticks, rerendered, stored, exported, goneBefore, goneCard, goneAfter, twin, typingSafe, crossTab, removedAfterIncoming, backward, lineOrder, identical, linkCard, dialogKey, refreshed, escFromButton, apart, fold, nested, literalOut, draftKept, autosaveFail, bothFailed, twinAcrossTabs, addressOut, besideImage, driftedOk, onScreen, separate, acrossBold, noRollback, cardKept, twinNote, relativeLinks, failed, errors }) => {
+		check: ({ stepping, refocused, escFromPage, reading, spaceKept, editing, boxBackspace, deleted, undone, noTwin, dbl, copiedOne, seededPainted, seededWhere, made, marking, afterMarker, opened, note, steps, ticks, rerendered, stored, exported, goneBefore, goneCard, goneAfter, twin, typingSafe, crossTab, removedAfterIncoming, backward, lineOrder, identical, linkCard, dialogKey, refreshed, escFromButton, apart, fold, nested, literalOut, draftKept, autosaveFail, bothFailed, twinAcrossTabs, addressOut, besideImage, driftedOk, onScreen, separate, acrossBold, noRollback, cardKept, twinNote, relativeLinks, failed, errors }) => {
 			assert.deepEqual(errors, []);
 			assert.deepEqual(seededPainted, ["the same phrase"], "only the mark still in the file is painted");
 			assert.equal(seededWhere, 0, "on the second occurrence, the one its context names");
@@ -1500,7 +1589,19 @@ const cases = {
 			assert.equal(marking, "true");
 			assert.deepEqual(afterMarker, { count: 4, marking: false }, "marker mode made one; Escape left it");
 			assert.equal(opened, "pick these words");
-			assert.deepEqual(note, { hidden: true, stored: "check this", underlined: ["pick these words"] });
+			assert.deepEqual(reading, { view: "Add a note…", box: true, focus: false, rings: 1, current: ["pick these words"] }, "a click selects it and shows its card, the note not taken");
+			assert.equal(spaceKept, false, "Space does not start a note");
+			assert.deepEqual(editing, { box: true, focus: true }, "Enter edits the note");
+			assert.deepEqual(note, { hidden: true, stored: "check this", underlined: ["pick these words"], rings: 0, current: [] }, "closing the card lets go of the highlight");
+			assert.equal(boxBackspace, true, "Backspace in the note box leaves the highlight");
+			assert.deepEqual(deleted, { stored: false, toast: true, card: false }, "Backspace deletes the selected highlight, with an Undo");
+			assert.deepEqual(undone, { note: "kept words", card: "appears here", toast: false }, "Cmd+Z brings it back, unsaved words and all");
+			assert.deepEqual(noTwin, { stored: 1, painted: 1 }, "a failed removal taken back leaves one");
+			assert.deepEqual(dbl, { box: true, focus: true, selection: "" }, "a double-click edits the note");
+			assert.equal(copiedOne, literalOut + "\n", "one highlight copies as the export writes it");
+			assert.deepEqual(stepping, { afterClose: true, backAfterClose: true, afterDelete: true, restored: true }, "] and [ go on from the last one selected");
+			assert.equal(refocused, true, "a click on the highlight being noted keeps the box");
+			assert.equal(escFromPage, true, "Esc from the page closes a card being edited");
 			assert.deepEqual(steps, [
 				["Ranking orders Shorts by score. Ties go to the newer one.", "1 / 3"],
 				["pick these words", "2 / 3"],
