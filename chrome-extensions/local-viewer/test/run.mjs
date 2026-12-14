@@ -1202,7 +1202,7 @@ const cases = {
 		source: MARKS_SOURCE,
 		// worker.js for "marks", through the same marks-store.js it imports:
 		// applied to the stored list, the list answered, other tabs told.
-		sendMessage: "(m) => { if (m && m.type === 'read') return Promise.resolve(window.__next || null); if (!m || m.type !== 'marks') return Promise.resolve(null); window.__marksOps = (window.__marksOps || 0) + 1; if (window.__failMarks) return Promise.reject(new Error('Extension context invalidated.')); const key = 'marks:' + location.href.split('#')[0]; const list = self.marksStore.apply(window.__store[key], m.op); if (list.length) window.__store[key] = list; else delete window.__store[key]; setTimeout(() => { for (const f of window.__storeListeners) f({ [key]: { newValue: list } }, 'local'); }, 0); if (window.__holdMarks) return new Promise((done) => { window.__release = () => done(list); }); return Promise.resolve(list); }",
+		sendMessage: "(m) => { if (m && m.type === 'read') return Promise.resolve(window.__next || null); if (!m || m.type !== 'marks') return Promise.resolve(null); window.__marksOps = (window.__marksOps || 0) + 1; if (window.__failMarks === true || window.__failMarks === m.op.kind) return Promise.reject(new Error('Extension context invalidated.')); const key = 'marks:' + location.href.split('#')[0]; const list = self.marksStore.apply(window.__store[key], m.op); if (list.length) window.__store[key] = list; else delete window.__store[key]; setTimeout(() => { for (const f of window.__storeListeners) f({ [key]: { newValue: list } }, 'local'); }, 0); if (window.__holdMarks) return new Promise((done) => { window.__release = () => done(list); }); return Promise.resolve(list); }",
 		probe: `async () => {
 			const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 			const KEY = "marks:" + location.href.split("#")[0];
@@ -1513,8 +1513,10 @@ const cases = {
 			window.__failMarks = true;
 			const ta7 = openOn("appears here");
 			ta7.value = "kept words"; ta7.dispatchEvent(new Event("input", { bubbles: true }));
-			ta7.dispatchEvent(new KeyboardEvent("keydown", { key: "Backspace", bubbles: true, cancelable: true }));
-			const boxBackspace = window.__store[KEY].some((m) => m.quote === "appears here");
+			const opsBeforeBox = window.__marksOps;
+			const boxKey = new KeyboardEvent("keydown", { key: "Backspace", bubbles: true, cancelable: true });
+			ta7.dispatchEvent(boxKey);
+			const boxBackspace = { ops: window.__marksOps - opsBeforeBox, canceled: boxKey.defaultPrevented, open: !document.querySelector(".marks-note").hidden && !ta7.hidden };
 			ta7.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
 			await wait(20);
 			window.__failMarks = false;
@@ -1527,15 +1529,18 @@ const cases = {
 			await wait(10);
 			const undone = { note: (window.__store[KEY].find((m) => m.quote === "appears here") || {}).note, card: !document.querySelector(".marks-note").hidden && document.querySelector(".marks-quote").textContent, toast: !toast.hidden };
 			key("Escape");
-			// A removal that fails, taken back before it has: no twin.
-			window.__failMarks = true;
+			// A removal that fails, taken back before it has: no twin, the
+			// same highlight, its note kept.
+			const before = window.__store[KEY].find((m) => m.quote === "appears here");
+			window.__failMarks = "remove";
 			clickOn("appears here");
 			key("Backspace");
 			key("z", { ctrlKey: true });
 			await wait(20);
 			window.__failMarks = false;
 			await wait(10);
-			const noTwin = { stored: window.__store[KEY].filter((m) => m.quote === "appears here").length, painted: painted("lv-mark").concat(painted("lv-mark-current")).filter((q) => q === "appears here").length };
+			const kept = window.__store[KEY].filter((m) => m.quote === "appears here");
+			const noTwin = { stored: kept.length, uid: kept[0] && kept[0].uid === before.uid, note: kept[0] && kept[0].note, painted: painted("lv-mark").concat(painted("lv-mark-current")).filter((q) => q === "appears here").length };
 			key("Escape");
 			// A double-click on a highlight edits its note, without the word
 			// the double-click selected.
@@ -1579,9 +1584,30 @@ const cases = {
 			ta8.blur();
 			key("Escape");
 			const escFromPage = document.querySelector(".marks-note").hidden;
-			return { stepping, refocused, escFromPage, reading, spaceKept, editing, boxBackspace, deleted, undone, noTwin, dbl, copiedOne, seededPainted, seededWhere, made, marking, afterMarker, opened, note, steps, ticks, rerendered, stored: storedAfterEdit, exported, goneBefore, goneCard, goneAfter, twin, typingSafe, crossTab, removedAfterIncoming, backward, lineOrder, identical, linkCard, dialogKey, refreshed, escFromButton, apart, fold, nested, literalOut, draftKept, autosaveFail, bothFailed, twinAcrossTabs, addressOut, besideImage, driftedOk, onScreen, separate, acrossBold, noRollback, cardKept, twinNote, relativeLinks, failed };
+			// A tick opens the note as it now stands, though its ticks were
+			// drawn before another tab changed it.
+			otherTab((list) => list.map((m) => (m.quote === "Visit" ? { ...m, note: "newer words" } : m)));
+			await wait(10);
+			[...document.querySelectorAll(".marks-tick:not(.gone)")].find((t) => t.title === "Visit").click();
+			const tickNote = document.querySelector(".marks-view").textContent;
+			key("Escape");
+			// Words whose save failed survive a removal that fails too.
+			window.__failMarks = true;
+			const ta9 = openOn("Visit");
+			ta9.value = "draft to keep"; ta9.dispatchEvent(new Event("input", { bubbles: true }));
+			ta9.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+			await wait(20);
+			window.__failMarks = "remove";
+			clickOn("Visit");
+			key("Backspace");
+			await wait(20);
+			window.__failMarks = false;
+			clickOn("Visit");
+			const draftAfterFailedRemove = document.querySelector(".marks-view").textContent;
+			key("Escape");
+			return { tickNote, draftAfterFailedRemove, stepping, refocused, escFromPage, reading, spaceKept, editing, boxBackspace, deleted, undone, noTwin, dbl, copiedOne, seededPainted, seededWhere, made, marking, afterMarker, opened, note, steps, ticks, rerendered, stored: storedAfterEdit, exported, goneBefore, goneCard, goneAfter, twin, typingSafe, crossTab, removedAfterIncoming, backward, lineOrder, identical, linkCard, dialogKey, refreshed, escFromButton, apart, fold, nested, literalOut, draftKept, autosaveFail, bothFailed, twinAcrossTabs, addressOut, besideImage, driftedOk, onScreen, separate, acrossBold, noRollback, cardKept, twinNote, relativeLinks, failed };
 		}`,
-		check: ({ stepping, refocused, escFromPage, reading, spaceKept, editing, boxBackspace, deleted, undone, noTwin, dbl, copiedOne, seededPainted, seededWhere, made, marking, afterMarker, opened, note, steps, ticks, rerendered, stored, exported, goneBefore, goneCard, goneAfter, twin, typingSafe, crossTab, removedAfterIncoming, backward, lineOrder, identical, linkCard, dialogKey, refreshed, escFromButton, apart, fold, nested, literalOut, draftKept, autosaveFail, bothFailed, twinAcrossTabs, addressOut, besideImage, driftedOk, onScreen, separate, acrossBold, noRollback, cardKept, twinNote, relativeLinks, failed, errors }) => {
+		check: ({ tickNote, draftAfterFailedRemove, stepping, refocused, escFromPage, reading, spaceKept, editing, boxBackspace, deleted, undone, noTwin, dbl, copiedOne, seededPainted, seededWhere, made, marking, afterMarker, opened, note, steps, ticks, rerendered, stored, exported, goneBefore, goneCard, goneAfter, twin, typingSafe, crossTab, removedAfterIncoming, backward, lineOrder, identical, linkCard, dialogKey, refreshed, escFromButton, apart, fold, nested, literalOut, draftKept, autosaveFail, bothFailed, twinAcrossTabs, addressOut, besideImage, driftedOk, onScreen, separate, acrossBold, noRollback, cardKept, twinNote, relativeLinks, failed, errors }) => {
 			assert.deepEqual(errors, []);
 			assert.deepEqual(seededPainted, ["the same phrase"], "only the mark still in the file is painted");
 			assert.equal(seededWhere, 0, "on the second occurrence, the one its context names");
@@ -1593,15 +1619,17 @@ const cases = {
 			assert.equal(spaceKept, false, "Space does not start a note");
 			assert.deepEqual(editing, { box: true, focus: true }, "Enter edits the note");
 			assert.deepEqual(note, { hidden: true, stored: "check this", underlined: ["pick these words"], rings: 0, current: [] }, "closing the card lets go of the highlight");
-			assert.equal(boxBackspace, true, "Backspace in the note box leaves the highlight");
+			assert.deepEqual(boxBackspace, { ops: 0, canceled: false, open: true }, "Backspace in the note box is the box's");
 			assert.deepEqual(deleted, { stored: false, toast: true, card: false }, "Backspace deletes the selected highlight, with an Undo");
 			assert.deepEqual(undone, { note: "kept words", card: "appears here", toast: false }, "Cmd+Z brings it back, unsaved words and all");
-			assert.deepEqual(noTwin, { stored: 1, painted: 1 }, "a failed removal taken back leaves one");
+			assert.deepEqual(noTwin, { stored: 1, uid: true, note: "kept words", painted: 1 }, "a failed removal taken back leaves the same one");
 			assert.deepEqual(dbl, { box: true, focus: true, selection: "" }, "a double-click edits the note");
 			assert.equal(copiedOne, literalOut + "\n", "one highlight copies as the export writes it");
 			assert.deepEqual(stepping, { afterClose: true, backAfterClose: true, afterDelete: true, restored: true }, "] and [ go on from the last one selected");
 			assert.equal(refocused, true, "a click on the highlight being noted keeps the box");
 			assert.equal(escFromPage, true, "Esc from the page closes a card being edited");
+			assert.equal(tickNote, "newer words", "a tick opens the note as it now stands");
+			assert.equal(draftAfterFailedRemove, "draft to keep", "a failed removal keeps the unsaved note");
 			assert.deepEqual(steps, [
 				["Ranking orders Shorts by score. Ties go to the newer one.", "1 / 3"],
 				["pick these words", "2 / 3"],

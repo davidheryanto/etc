@@ -180,15 +180,27 @@
 	// The selected highlight, the one whose card is showing, is ringed: a
 	// fill a shade stronger alone did not tell it from the rest. A box per
 	// line it runs over, the pieces of one line (bold, a code span) joined.
+	// Clipped as the text is: in a code block or wide table scrolled
+	// sideways, the part out of its box is not ringed.
 	const drawRing = () => {
 		const r = openMark && live.get(openMark.uid);
 		const lines = [];
-		for (const b of r ? r.getClientRects() : []) {
-			if (!b.width) continue;
+		let clip = { left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity };
+		for (let e = r && r.startContainer.parentElement; e && e !== document.body; e = e.parentElement) {
+			const css = getComputedStyle(e);
+			if (css.overflowX === "visible" && css.overflowY === "visible") continue;
+			const c = e.getBoundingClientRect();
+			clip = { left: Math.max(clip.left, c.left), top: Math.max(clip.top, c.top), right: Math.min(clip.right, c.right), bottom: Math.min(clip.bottom, c.bottom) };
+		}
+		for (const whole of r ? r.getClientRects() : []) {
+			const b = { left: Math.max(whole.left, clip.left), right: Math.min(whole.right, clip.right), top: whole.top, bottom: whole.bottom, height: whole.height };
+			b.width = b.right - b.left;
+			if (b.width <= 0 || whole.bottom <= clip.top || whole.top >= clip.bottom) continue;
 			const line = lines.find((l) => Math.abs(l.top - b.top) < b.height / 2);
 			if (!line) lines.push({ left: b.left, right: b.right, top: b.top, bottom: b.bottom });
 			else Object.assign(line, { left: Math.min(line.left, b.left), right: Math.max(line.right, b.right), top: Math.min(line.top, b.top), bottom: Math.max(line.bottom, b.bottom) });
 		}
+		if (openMark && !card.hidden) layoutCard();
 		ring.replaceChildren(...lines.map((l) => {
 			const box = el("div", "marks-ring");
 			box.style.left = l.left + scrollX + "px";
@@ -219,7 +231,10 @@
 			} else {
 				openMark = m;
 				if (!unsaved.has(m.uid) && area.value !== m.note) area.value = m.note;
-				if (cardMode === "view") showNote();
+				if (cardMode === "view") {
+					showNote();
+					layoutCard();
+				}
 			}
 		}
 		paint();
@@ -230,13 +245,22 @@
 	// one. finish runs once the read has landed, before the redraw: a
 	// written change leaves outstanding only then, so it never blinks out
 	// between its answer and the read.
+	// A read reflects every change answered before it began, so each of
+	// those leaves outstanding as it lands, not only the one that asked:
+	// an Undo's add, read first, cannot be masked by the remove before it,
+	// still waiting on its own, older read.
 	let reads = 0, landed = 0;
+	const retire = (op) => {
+		const i = outstanding.indexOf(op);
+		if (i >= 0) outstanding.splice(i, 1);
+	};
 	const reread = (finish) => {
 		const n = ++reads;
 		return store.get(KEY).then((items) => {
 			if (n > landed) {
 				landed = n;
 				confirmed = normal(items && items[KEY]);
+				for (const op of [...outstanding]) if (op.answered < n) retire(op);
 			}
 		}, () => {}).then(() => {
 			if (finish) finish();
@@ -251,10 +275,11 @@
 	const commit = (op) => {
 		outstanding.push(op);
 		rebuild();
-		const done = () => outstanding.splice(outstanding.indexOf(op), 1);
+		const done = () => retire(op);
 		return new Promise((resolve) => resolve(chrome.runtime.sendMessage({ type: "marks", op }))).then(
 			(list) => {
 				if (!Array.isArray(list)) throw new Error("not written");
+				op.answered = reads;
 				return reread(done).then(() => true);
 			},
 		).catch((error) => {
@@ -523,8 +548,11 @@
 		card.style.left = left + scrollX + "px";
 		card.style.top = top + scrollY + "px";
 	};
-	const openNote = (m, mode = "view") => {
+	// The mark as it now stands: a tick's, made at its last drawing, may
+	// carry a note changed since.
+	const openNote = (stale, mode = "view") => {
 		closeNote();
+		const m = byUid(stale.uid) || stale;
 		openMark = m;
 		const r = live.get(m.uid);
 		if (r) {
@@ -615,29 +643,36 @@
 		toast.hidden = true;
 		removed = null;
 	};
+	const showToast = (gone) => {
+		removed = gone;
+		toast.hidden = false;
+		clearTimeout(toast.timer);
+		toast.timer = setTimeout(hideToast, 10000);
+	};
+	// Words not yet written stay unsaved until the removal is: one that
+	// fails leaves the highlight, and its draft, as they were.
 	const removeMark = (uid) => {
 		const m = byUid(uid);
 		if (!m) return;
 		const gone = { ...m, note: noteOf(m) };
 		closeNote(false);
-		unsaved.delete(uid);
-		removed = gone;
-		toast.hidden = false;
-		clearTimeout(toast.timer);
-		toast.timer = setTimeout(hideToast, 10000);
-		commit({ kind: "remove", uid }).then((ok) => { if (!ok && removed === gone) hideToast(); });
+		showToast(gone);
+		commit({ kind: "remove", uid }).then((ok) => {
+			if (ok && !byUid(uid)) unsaved.delete(uid);
+			if (!ok && removed === gone) hideToast();
+		});
 	};
-	// Shown again where it came back, scrolled to if the reader has moved
-	// on, so its card is never out of sight.
+	// Shown again where it came back, any fold around it opened and
+	// scrolled to if the reader has moved on, so its card is never out of
+	// sight. An add that fails offers the Undo again.
 	const undo = () => {
 		if (!removed) return false;
 		const m = removed;
 		hideToast();
-		commit({ kind: "add", mark: m });
+		commit({ kind: "add", mark: m }).then((ok) => { if (!ok && !removed && !byUid(m.uid)) showToast(m); });
 		const back = byUid(m.uid);
 		const r = live.get(m.uid);
-		const b = r && r.getBoundingClientRect();
-		if (b && (b.bottom < 0 || b.top > innerHeight)) scrollTo({ top: b.top + scrollY - innerHeight / 3, behavior: "instant" });
+		if (r) reveal(r);
 		if (back) openNote(back);
 		return true;
 	};
@@ -711,12 +746,17 @@
 			})
 			.filter((x) => x.shown);
 	};
-	// Opens any fold around the highlight first, so the jump lands on it,
-	// and selects it there, card and all, as a click would.
+	// Opens any fold around a highlight, then scrolls it a third of the way
+	// down the window: always, or only if it is out of sight.
+	const reveal = (r, always = false) => {
+		for (let d = r.startContainer.parentElement.closest("details"); d; d = d.parentElement && d.parentElement.closest("details")) d.open = true;
+		const b = r.getBoundingClientRect();
+		if (always || b.bottom < 0 || b.top > innerHeight) scrollTo({ top: b.top + scrollY - innerHeight / 3, behavior: "instant" });
+	};
+	// Lands on a highlight, and selects it there, card and all, as a click
+	// would.
 	const jump = (item, list) => {
-		for (let d = item.r.startContainer.parentElement.closest("details"); d; d = d.parentElement && d.parentElement.closest("details")) d.open = true;
-		const top = item.r.getBoundingClientRect().top + scrollY;
-		scrollTo({ top: top - innerHeight / 3, behavior: "instant" });
+		reveal(item.r, true);
 		openNote(item.m);
 		say(`${list.findIndex((x) => x.m.uid === item.m.uid) + 1} / ${list.length}`);
 	};
@@ -746,6 +786,11 @@
 		if (place) {
 			const p = place.getBoundingClientRect();
 			if (p.bottom < 0 || p.top > innerHeight) place = null;
+		}
+		// A card with no passage in this render goes by its own box.
+		if (openMark && cardMode === "view" && !live.has(openMark.uid)) {
+			const c = card.getBoundingClientRect();
+			if (c.bottom < 0 || c.top > innerHeight) return closeNote();
 		}
 		if (!focused) return;
 		const r = live.get(focused);
@@ -794,9 +839,14 @@
 		for (let i = tops.length - 1; i >= 0; i--) floor = (tops[i] = Math.min(tops[i], floor)) - TICK;
 		ticks.replaceChildren(
 			...list.map((item, i) => {
+				// The one selected and in sight: its note. A note being typed
+				// out of sight: back to it, still typing.
 				const t = tick("", tops[i], clip(item.m.quote, 80), () => {
-					if (openMark && openMark.uid === item.m.uid) setMode("edit");
-					else jump(item, list);
+					const mine = openMark && openMark.uid === item.m.uid;
+					if (mine && focused === item.m.uid) return setMode("edit");
+					const typing = mine && cardMode === "edit";
+					jump(item, list);
+					if (typing) setMode("edit");
 				});
 				t.dataset.uid = item.m.uid;
 				t.setAttribute("aria-label", "Go to highlight: " + t.title);
@@ -806,9 +856,9 @@
 			// its card, the only way to one, so a reworded passage can be
 			// removed and does not linger forever.
 			...lost.map((m, i) => {
+				// Opened again where it can be seen, as the note if it was.
 				const t = tick(" gone", innerHeight - 20 - i * TICK, "No longer in the file: " + clip(m.quote, 60), () => {
-					if (openMark && openMark.uid === m.uid) setMode("edit");
-					else openNote(m);
+					openNote(m, openMark && openMark.uid === m.uid ? "edit" : "view");
 				});
 				t.setAttribute("aria-label", t.title);
 				return t;
@@ -859,7 +909,7 @@
 			closeNote();
 			return event.preventDefault();
 		}
-		if (openMark && cardMode === "view" && !native && !selectionRange()) {
+		if (openMark && cardMode === "view" && !native && getSelection().isCollapsed) {
 			const k = event.key;
 			if (k === "Backspace" || k === "Delete") removeMark(openMark.uid);
 			else if (k === "Enter") setMode("edit");
