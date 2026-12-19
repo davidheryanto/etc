@@ -35,6 +35,7 @@ const FONTS = [
   { slug: "selane", kind: "text", regular: "selane/SelaneWebSTOne.otf" },
   { slug: "xcharter", kind: "text", regular: "xcharter/xcharter/opentype/XCharter-Roman.otf", italic: "xcharter/xcharter/opentype/XCharter-Italic.otf", bold: "xcharter/xcharter/opentype/XCharter-Bold.otf" },
   { slug: "literata", kind: "text", regular: "literata/Literata.ttf", italic: "literata/Literata-Italic.ttf", bold: "literata/Literata.ttf", variable: true },
+  { slug: "noto-serif", kind: "text", regular: "notoserif/NotoSerif.ttf", italic: "notoserif/NotoSerif-Italic.ttf", bold: "notoserif/NotoSerif.ttf", variable: true },
   { slug: "bookerly", kind: "text", regular: "bookerly/Bookerly-Regular.ttf", italic: "bookerly/Bookerly-RegularItalic.ttf", bold: "bookerly/Bookerly-Bold.ttf" },
   { slug: "sf-mono", kind: "mono", regular: "sf-mono/SFMono-Regular.otf" },
   { slug: "geist-mono", kind: "mono", regular: "geist-mono/geist-mono-latin.woff2" },

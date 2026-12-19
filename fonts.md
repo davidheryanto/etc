@@ -22,6 +22,7 @@
 - **[Serifs for long-form reading](#serifs-for-long-form-reading)**
     - [XCharter](#xcharter)
     - [Literata](#literata)
+    - [Noto Serif](#noto-serif)
     - [Bookerly](#bookerly)
     - [Selane Web ST One](#selane-web-st-one)
 - **[Monospace for code and terminals](#monospace-for-code-and-terminals)**
@@ -45,6 +46,7 @@
 | Dense code: split panes, side-by-side diffs, wide terminal tables | [Iosevka](#iosevka) | Free and narrow, so more columns fit |
 | Paper, essay, anything read for more than a page | [XCharter](#xcharter) | Free serif with a matching math font |
 | Long reading on a screen: articles, notes, e-books | [Literata](#literata) | Free serif drawn for screens, with optical sizes |
+| Body text that should look like Tiempos Text | [Noto Serif](#noto-serif) | Free, and within 1% of Tiempos on size, width and darkness |
 | Headings that should not look like body text | [Circular](#circular) | Rounder and friendlier than Inter, but commercial |
 | Small labels and field names | [DM Mono](#dm-mono) | Reads as a label, not as code |
 
@@ -214,9 +216,39 @@ The documentation also names an `xcharter` option for `newtxmath`.
   default figures are lining, so tables work too.
 - **Skip it when:** the text is a paper with formulas. [XCharter](#xcharter) has a matching
   math font and Literata does not.
+- **Close to Tiempos Text, but second to [Noto Serif](#noto-serif):** set
+  `font-weight: 385` and leave optical size on automatic. At 20px that matches Tiempos'
+  line length, is 1.5% darker, and has lowercase letters about 3% smaller. Fixing the
+  optical size does not help: `"opsz" 12` is 5% darker, and sizes below 12 run up to 12%
+  wider. The italic is the visible difference: Literata's is more upright and rounder.
 - **Get it:** <https://fonts.google.com/specimen/Literata> (3.103, the variable files from
   `google/fonts`), source at <https://github.com/googlefonts/literata>. SIL Open Font
   License.
+
+### Noto Serif
+
+<img src="fonts/noto-serif.png" width="720" alt="Noto Serif specimen">
+
+- **Use it for:** body text that should look like Tiempos Text, Klim's paid newspaper
+  serif (US$60 a style). Side by side it is the closest free match, roman and italic
+  both: the italic slopes 12°, as Tiempos' does. It has a width axis (62.5 to 100) and a
+  weight axis, and sibling Noto fonts cover Chinese, Tamil and most other scripts.
+- **Skip it when:** you want warmth more than a match. It is plainer than Tiempos, with
+  flatter serifs; [Literata](#literata) is more bookish.
+- **Settings that match Tiempos at 20px:**
+
+  ```css
+  font-family: "Noto Serif", Georgia, serif;
+  font-size: 19.8px;   /* 0.99 of the Tiempos size */
+  font-stretch: 98%;
+  ```
+
+  That comes within 1% of Tiempos on lowercase height, line width and darkness. Measured
+  on 2026-12-19 against Klim's Tiempos test font, from headless Chrome renders on macOS;
+  separate checks by Codex and Fable also ranked Noto Serif first. PT Serif at 1.06 of the
+  Tiempos size came next.
+- **Get it:** <https://fonts.google.com/specimen/Noto+Serif>, variable files in
+  `google/fonts` at `ofl/notoserif`. SIL Open Font License.
 
 ### Bookerly
 
@@ -323,13 +355,14 @@ PDF or a repo.** That is the main reason to skip a font you otherwise like.
 
 | Free to embed and redistribute | Owned by a vendor |
 | --- | --- |
-| Inter, Atkinson Hyperlegible Next, Public Sans, Literata, Geist Mono, Iosevka, DM Mono (SIL Open Font License) | SF Pro, SF Mono, Monaco (Apple) |
+| Inter, Atkinson Hyperlegible Next, Public Sans, Literata, Noto Serif, Geist Mono, Iosevka, DM Mono (SIL Open Font License) | SF Pro, SF Mono, Monaco (Apple) |
 | Ubuntu (Ubuntu Font Licence) | Consolas (Microsoft) |
 | XCharter (Bitstream Charter licence) | Helvetica Neue, FF Kievit (Monotype) |
 | | Circular (Lineto), Bookerly (Amazon), Selane (The Straits Times) |
 
-The free column was checked against each font's licence file on 2026-11-12. The vendor
-column is from memory, except SF Pro, which follows the note in the `local-viewer` README.
+The free column was checked against each font's licence file on 2026-11-12, and Noto Serif
+on 2026-12-19. The vendor column is from memory, except SF Pro, which follows the note in
+the `local-viewer` README.
 
 ## Install a font, or add one to this page
 
