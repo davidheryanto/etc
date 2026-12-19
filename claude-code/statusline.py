@@ -2,7 +2,7 @@
 """
 Claude Code statusline script.
 
-Shows: model + effort (+ Azure when on Foundry), 5-hour session usage + reset countdown, directory, git branch + state, context tokens.
+Shows: model + effort (+ ⚡ in fast mode, + Azure when on Foundry), 5-hour session usage + reset countdown, directory, git branch + state, context tokens.
 
 effort.level is low/medium/high/xhigh/max, and is absent for models without effort support.
 
@@ -13,6 +13,7 @@ Git segment: branch, then only what needs attention. Nothing extra means clean a
   main*      uncommitted changes (staged, unstaged or untracked)
   main ↑2    2 commits to push        main ↓3    3 commits to pull (as of the last fetch)
   main ↑?    branch has no upstream yet (never pushed)
+  @003acfc   detached HEAD
 
 References:
 - https://code.claude.com/docs/en/statusline (setup & JSON schema)
