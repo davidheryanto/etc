@@ -13,3 +13,16 @@ Ctrl+Alt+B
 # Insert :type :rtype in the doctsring
 Go to settings, and search for smart type
 Tick "Insert 'type' and 'rtype' to the documentation comment stub"
+
+# ============================================================
+# macOS: notebook settings
+# ============================================================
+
+# Run notebook cell with Cmd+Enter (default is Ctrl+Enter)
+Settings (Cmd+,) > Keymap > search "Run Cell" (under Jupyter) > right-click > Add Keyboard Shortcut > Cmd+Enter
+# The built-in "macOS" keymap is read-only, so PyCharm offers to make an editable copy ("macOS copy")
+# Action ID: NotebookRunCellAction
+
+# Where the keymap is saved (version folder changes per release)
+~/Library/Application Support/JetBrains/PyCharm<version>/keymaps/macOS copy.xml
+~/Library/Application Support/JetBrains/PyCharm<version>/options/mac/keymap.xml   # selects the active keymap
