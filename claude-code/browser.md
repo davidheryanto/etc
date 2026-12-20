@@ -23,9 +23,11 @@ Set up once, on each machine:
      `list_connected_browsers`, then for each `deviceId` check whether this machine's
      extension storage holds it:
      `find ~/Library/Application\ Support/Google -path '*/Local Extension Settings/fcoeoabgfenejglbffodgkkbkcdhcgfn/*' -type f -exec grep -lsa <deviceId> {} +`
-     Exactly one match: `select_browser` it without asking, even if another is `inUse`.
-     No match, more than one, or a folder that can't be read ("Operation not permitted"):
-     stop and ask, saying what was found. Never choose by `name` or `isLocal`.
+     A match means that browser is on this machine. Exactly one `deviceId` matches:
+     `select_browser` it without asking, even if another is `inUse` or some folders
+     can't be read ("Operation not permitted"). None or more than one: stop and ask,
+     saying what matched and which folders couldn't be read. Never choose by `name` or
+     `isLocal`.
    ```
 
    The rule only works once the file exists — knowing it is not enough. Why it works:
@@ -238,7 +240,9 @@ Caveats:
 - It reads Chrome's internal LevelDB files, which are undocumented and could change.
 - An old ID can linger after a reinstall. If two IDs match, prefer the newest file.
 - Claude Code's sandbox may refuse a folder ("Operation not permitted" on
-  `Google/Chrome`). A refused folder proves nothing — don't treat it as "no match".
+  `Google/Chrome`). That can hide a browser on this machine, never make a remote one
+  look local — so one match is still safe to pick. With no match, a refused folder
+  means "unknown", not "not here".
 - No native messaging host process was running while connected, so connections seem
   to go through Anthropic's bridge. Process checks can't link a browser to this machine.
 
