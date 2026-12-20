@@ -1,8 +1,8 @@
 # PyCharm cheatsheet
 
 > Personal notes for the latest PyCharm on macOS: notebook setup, navigation shortcuts and
-> docstring type stubs. Older notes shared by all JetBrains IDEs, with Windows / Linux
-> shortcuts, are in [jetbrains.txt](jetbrains.txt).
+> docstring type stubs. Notes shared by all JetBrains IDEs, including general shortcuts and
+> how settings files work, are in [jetbrains.md](jetbrains.md).
 >
 > Notebook section checked on PyCharm 2026.3 (2026-12-20).
 
@@ -37,6 +37,7 @@ The shortcut above is stored as:
 ```
 
 Close PyCharm before editing these files by hand: it writes its settings back on exit.
+More on the settings folder: [jetbrains.md](jetbrains.md#settings-are-xml-files).
 
 ## Navigation
 
