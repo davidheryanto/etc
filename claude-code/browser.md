@@ -26,7 +26,9 @@ Set up once, on each machine:
    The rule only works once the file exists — knowing it is not enough.
 2. **Give Claude its own Chrome profile**, signed out of Google, and uninstall the
    extension from your daily profile. Steps in
-   [Set up an isolated profile](#set-up-an-isolated-profile). Letting Claude drive a
+   [Set up an isolated profile](#set-up-an-isolated-profile). On a Mac, a separate
+   Chrome Beta app is a stronger version of this: see
+   [macOS: a second Chrome app](#macos-a-second-chrome-app). Letting Claude drive a
    signed-in profile is a deliberate trade-off: everything that profile can reach,
    Claude can read without asking.
 
@@ -37,6 +39,72 @@ Every session:
    browser only for sites without one.
 3. **Watch the window** during multi-step work — you see what Claude cannot,
    including the "started debugging this browser" banner.
+
+## Connect it to Claude Code (official steps)
+
+From <https://code.claude.com/docs/en/chrome>, read 2026-12-20.
+
+You need:
+
+- A Pro, Max, Ultra, Team or Enterprise plan. Claude Code must be signed in with
+  `/login`. API keys and `claude setup-token` tokens leave Chrome turned off, and so
+  do Bedrock, Google Cloud, Microsoft Foundry (`claude-az`), WSL and ZDR orgs.
+- [Claude in Chrome](https://chromewebstore.google.com/detail/claude/fcoeoabgfenejglbffodgkkbkcdhcgfn)
+  extension 1.0.36 or later, signed in to the **same claude.ai organization** as
+  Claude Code. Check the Organization row in `/status`. A mismatch shows as "Browser
+  extension is not connected".
+
+Steps:
+
+1. Install the extension in the browser Claude should use (not your daily one), sign
+   in to Claude in it, and pin it.
+2. Run `claude --chrome`. The first time, a dialog explains the integration. Press Enter.
+   This writes the native messaging host, which is how the extension finds Claude Code:
+
+   ```
+   ~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.anthropic.claude_code_browser_extension.json
+   ```
+
+   Chrome reads that folder only at startup, so **restart Chrome** if the extension
+   isn't detected the first time.
+3. Run `/chrome` to see the status, reconnect, manage site permissions, and pick the
+   browser when more than one is connected. Claude keeps your choice even when another
+   browser connects later.
+4. Optional: turn on "enabled by default" in `/chrome`. It keeps the browser tools
+   loaded in every session, which uses more context. `claude --no-chrome` turns it off
+   for one session.
+
+When it stops working: run `/chrome` and choose **Reconnect extension**. The
+extension's service worker goes idle. If that fails, restart Chrome and Claude Code.
+Then check that the host file above exists.
+
+`list_connected_browsers` and `select_browser`, used in the rule above, are tool
+names, not documented commands. `/chrome` is the documented way to pick a browser.
+
+## macOS: a second Chrome app
+
+On a Mac, give Claude a separate app instead of a profile:
+[second-chrome-mac](https://github.com/davidheryanto/second-chrome-mac) installs Chrome Beta
+(`brew install --cask google-chrome@beta`) and gives it its own Dock icon.
+
+A separate app is stronger isolation than a profile. It has its own data folder and its
+own process, so the debugging banner (see [below](#the-debugging-banner)) probably stays
+out of your daily Chrome windows. That is an inference, not tested.
+
+Install the extension only in Chrome Beta, and follow
+[the official steps](#connect-it-to-claude-code-official-steps) there. Check two things:
+
+- **Chrome Beta isn't in the official docs.** The docs list Chrome, Edge, Brave, Arc,
+  Vivaldi and Opera. Chrome Beta keeps its native messaging hosts in its own folder:
+
+  ```
+  ~/Library/Application Support/Google/Chrome Beta/NativeMessagingHosts/
+  ```
+
+  After `claude --chrome`, check that `com.anthropic.claude_code_browser_extension.json`
+  is there. If it isn't, Beta can't find Claude Code. A workaround to try: copy the
+  manifest from the `Chrome/` folder, then restart Beta.
+- **Remove the extension from regular Chrome**, as in step 5 of the profile setup.
 
 ## The core surprise — targets are account-scoped
 
