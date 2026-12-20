@@ -5,6 +5,8 @@ Build 4200 setup: settings, keybindings, per-syntax files, Terminus, and the sid
 ## Contents
 
 - **Install on a new machine** (vendor repo, Package Control from the Tools menu, packages worth having)
+    - macOS: move the app with Finder, then check it isn't translocated
+    - macOS: `smerge` times out, or "not responding"
 - **Settings**
     - Where settings live (per-OS `Packages/` paths)
     - Baseline preferences (Monokai Pro; built-in-theme variant)
@@ -24,6 +26,7 @@ Build 4200 setup: settings, keybindings, per-syntax files, Terminus, and the sid
 - **Open files and folders from the terminal**
     - Getting `subl` and `smerge` on PATH
     - Attach to the current window instead of opening a new one (the `-a` alias)
+    - Make a bare `smerge` open the repo you're in (shell function)
 - **Windows: add an Explorer context-menu entry** (registry `.bat`)
 - **Search and replace with regex** (multi-keyword AND, capture groups)
 - **Find the command behind a menu item** (`log_commands`)
@@ -49,6 +52,38 @@ Then **Ctrl+Shift+P > Package Control: Install Package** (**Cmd+Shift+P** on mac
 For language intelligence — completion, diagnostics, go-to-definition — install **LSP** plus that language's server (`LSP-yaml`, `LSP-pyright`, …). Formatting comes along only when the server implements it: `LSP-yaml` formats, `LSP-pyright` does not, so Python still needs a formatter server or package of its own (`LSP-ruff`, say).
 
 Last, copy in the side-bar and tab-menu plugins from `sublime-packages/`. That directory mirrors the `Packages/` layout, so installing is a straight `cp -r` — its README has the commands.
+
+### macOS: move the app with Finder, then check it isn't translocated
+
+Both apps download as a `.zip`. Unzip, then **drag the app into Applications in Finder** before opening it for the first time. Don't `mv` or `cp` it there from a terminal, and don't launch it from Downloads first.
+
+The download carries a `com.apple.quarantine` attribute. Until you have moved the app yourself in Finder, macOS runs it from a random read-only copy under `/private/var/folders/…/AppTranslocation/` instead of from `/Applications` (App Translocation). It still opens, so nothing looks wrong, but the app can't update itself from there. Check where it is really running:
+
+```bash
+pgrep -lf 'sublime_(text|merge)'
+# good: /Applications/Sublime Merge.app/Contents/MacOS/sublime_merge
+# bad:  /private/var/folders/…/AppTranslocation/…/Sublime Merge.app/…
+```
+
+If it's translocated: quit the app, drag it out of Applications (to the Desktop, say) and back in, then reopen. The attribute itself stays on the app afterwards (`xattr -p com.apple.quarantine` still prints a value), so go by the process path, not by `xattr`.
+
+`xattr -dr com.apple.quarantine '/Applications/Sublime Merge.app'` does the same from a terminal, but fails with `Operation not permitted` on every file unless the terminal app is allowed under **System Settings > Privacy & Security > App Management**. The Finder drag needs no permission.
+
+An update can leave the previous build behind under another name (seen: `Sublime Text (4200).app` next to `Sublime Text.app` at 4215). Settings and packages live in `~/Library/Application Support/`, not in the app, so the old copy can go straight to the Trash.
+
+### macOS: `smerge` times out, or "not responding"
+
+Symptoms: `smerge .` prints `Timeout waiting for detached instance to start:`, and opening the app from Finder says *You can't open the application "Sublime Merge" because it is not responding*.
+
+Cause: an earlier instance is hung, so neither `smerge` nor Finder can reach it. `kill -9` on `sublime_merge` alone isn't enough: its `crash_handler` helper can spin at ~200% CPU and keep the main process stuck mid-exit (`STAT` shows `UE`). Kill both:
+
+```bash
+ps -axo pid,stat,%cpu,command | grep -i '[s]ublime.merge'
+pkill -9 -f 'Sublime Merge.app/Contents/MacOS/'    # sublime_merge and crash_handler
+smerge .
+```
+
+Seen on build 2136, macOS 27.3, with the app running translocated. Whether translocation caused the hang wasn't established: `smerge` worked again from a translocated instance once the hung one was gone.
 
 ## Settings
 
@@ -457,6 +492,22 @@ Verified on macOS with Sublime Text build 4200: with the user setting changed to
 unchanged, and adding the folder updated that window's title to include it.
 
 Two things that bite when scripting against `subl`: an instance launched with `--detached` never opens its `/tmp/Sublime Text.<hash>.sock` listener, so it can't receive later invocations and each one starts a second process; and `SIGTERM` doesn't write the session file the way quitting from the UI does.
+
+### Make a bare `smerge` open the repo you're in
+
+`smerge` with no arguments only brings the app forward on whatever was last open; it ignores the current directory (build 2136). This function makes it open the enclosing repo instead, from any depth. Outside a repo, or with any argument, it passes straight through:
+
+```zsh
+# ~/.zshrc on macOS; works unchanged in ~/.bashrc
+smerge() {
+  local top
+  if (( $# == 0 )) && top=$(git rev-parse --show-toplevel 2>/dev/null); then
+    command smerge "$top"
+  else
+    command smerge "$@"
+  fi
+}
+```
 
 ## Windows: add an Explorer context-menu entry
 
