@@ -13,8 +13,8 @@
 
 Set up once, on each machine:
 
-1. **Pin the browser in `~/.claude/CLAUDE.md`** (on Linux, search `~/.config` instead
-   of `~/Library/Application Support/Google`):
+1. **Pin the browser in `~/.claude/CLAUDE.md`** (on Linux, search `~/.config/google-chrome*`
+   instead of `~/Library/Application Support/Google`):
 
    ```markdown
    ## claude-in-chrome
@@ -212,8 +212,25 @@ find ~/Library/Application\ Support/Google \
   -type f -exec grep -lsa <deviceId> {} +
 ```
 
-(`fcoeoabgfenejglbffodgkkbkcdhcgfn` is the extension's Web Store ID. On Linux, search
-`~/.config`.) On 2026-12-20 this found Browser 1's ID under
+(`fcoeoabgfenejglbffodgkkbkcdhcgfn` is the extension's Web Store ID.)
+
+Where Chrome keeps profiles, per Chromium's
+[User Data Directory](https://chromium.googlesource.com/chromium/src/+/HEAD/docs/user_data_dir.md)
+doc:
+
+| Channel | macOS (`~/Library/Application Support/…`) | Linux |
+|---|---|---|
+| Stable | `Google/Chrome` | `~/.config/google-chrome` |
+| Beta | `Google/Chrome Beta` | `~/.config/google-chrome-beta` |
+| Dev | `Google/Chrome Dev` | `~/.config/google-chrome-unstable` |
+| Canary | `Google/Chrome Canary` | `~/.config/google-chrome-canary` |
+
+So search `~/Library/Application Support/Google` on a Mac and `~/.config/google-chrome*`
+on Linux. On Linux, `$CHROME_CONFIG_HOME` or `$XDG_CONFIG_HOME` replaces `~/.config`
+if set, and `--user-data-dir` overrides both. Other Chromium browsers (Edge, Brave,
+Arc) use their own folders and aren't covered.
+
+On 2026-12-20 this found Browser 1's ID under
 `Chrome Beta/Default/…` and nothing for the other Mac's browser.
 
 Caveats:
