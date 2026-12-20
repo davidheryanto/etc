@@ -1,0 +1,63 @@
+# PyCharm cheatsheet
+
+> Personal notes for the latest PyCharm on macOS: notebook setup, navigation shortcuts and
+> docstring type stubs. Older notes shared by all JetBrains IDEs, with Windows / Linux
+> shortcuts, are in [jetbrains.txt](jetbrains.txt).
+>
+> Notebook section checked on PyCharm 2026.3 (2026-12-20).
+
+## Notebooks on macOS
+
+### Run a cell with `⌘⏎`
+
+The default is `⌃⏎`. To add `⌘⏎`:
+
+1. Open **Settings** (`⌘,`) → **Keymap**.
+2. Search for "Run Cell" (under Jupyter).
+3. Right-click it → **Add Keyboard Shortcut** → press `⌘⏎`.
+
+The built-in "macOS" keymap is read-only, so PyCharm offers to make an editable copy
+named "macOS copy" and switches to it.
+
+### Where the keymap is saved
+
+The version folder changes with each release.
+
+```
+~/Library/Application Support/JetBrains/PyCharm<version>/keymaps/macOS copy.xml   # the shortcuts
+~/Library/Application Support/JetBrains/PyCharm<version>/options/mac/keymap.xml   # selects the active keymap
+```
+
+The shortcut above is stored as:
+
+```xml
+<action id="NotebookRunCellAction">
+  <keyboard-shortcut first-keystroke="meta enter" />
+</action>
+```
+
+Close PyCharm before editing these files by hand: it writes its settings back on exit.
+
+## Navigation
+
+| Action | Shortcut |
+|---|---|
+| Quick Definition (peek at the code without leaving the file) | `⌥Space` |
+| Go to Implementation | `⌥⌘B` |
+
+## Docstrings with types
+
+### Add `:type` and `:rtype` to the docstring stub
+
+In **Settings**, search for "smart keys" and open the Python page. Tick **Insert 'type' and
+'rtype' to the documentation comment stub**. Typing `"""` after a function declaration then
+creates a stub with the type fields.
+
+### Fill the types in from a debug run
+
+1. In **Settings**, search for "Collect run-time types" and tick **Collect run-time types
+   information for code insight** (on the Python Debugger page).
+2. Run the code under the debugger, so PyCharm sees the real argument and return types.
+3. Type `"""` after the function declaration: the stub comes with the types filled in.
+
+Reference: <https://www.jetbrains.com/help/pycharm/using-docstrings-to-specify-types.html>
