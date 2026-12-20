@@ -19,7 +19,7 @@ Set up once, on each machine:
    ```markdown
    ## claude-in-chrome
 
-   - Drive only the Chrome on this machine. Before the first browser action, run
+   - Drive only a Chrome on this machine. Before the first browser action, run
      `list_connected_browsers`, then for each `deviceId` check whether this machine's
      extension storage holds it:
      `find ~/Library/Application\ Support/Google -path '*/Local Extension Settings/fcoeoabgfenejglbffodgkkbkcdhcgfn/*' -type f -exec grep -lsa <deviceId> {} +`
