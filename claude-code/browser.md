@@ -6,35 +6,41 @@
 >
 > - **Which machine** — any Chrome signed into the extension is a target. A rule in
 >   `~/.claude/CLAUDE.md` pins it to the local one.
-> - **What that browser can reach** — a profile signed into nothing, unless you
->   choose a signed-in one on purpose.
+> - **What that browser can reach** — signed in or signed out is your call. Whatever
+>   that profile is signed in to, Claude can read.
 
 ## Best practices
 
 Set up once, on each machine:
 
-1. **Pin the browser in `~/.claude/CLAUDE.md`** (swap `Linux` for `macOS` on a Mac):
+1. **Pin the browser in `~/.claude/CLAUDE.md`** (on Linux, search `~/.config` instead
+   of `~/Library/Application Support/Google`):
 
    ```markdown
    ## claude-in-chrome
 
-   - Drive only the Chrome on this Linux machine. Before the first browser action,
-     `list_connected_browsers` and `select_browser` the Linux one (`isLocal: true`), even if another
-     is `inUse`. No Linux browser: stop and ask.
+   - Drive only the Chrome on this machine. Before the first browser action, run
+     `list_connected_browsers`, then for each `deviceId` check whether this machine's
+     extension storage holds it:
+     `find ~/Library/Application\ Support/Google -path '*/Local Extension Settings/fcoeoabgfenejglbffodgkkbkcdhcgfn/*' -type f -exec grep -lsa <deviceId> {} +`
+     Exactly one match: `select_browser` it without asking, even if another is `inUse`.
+     No match, more than one, or a folder that can't be read ("Operation not permitted"):
+     stop and ask, saying what was found. Never choose by `name` or `isLocal`.
    ```
 
-   The rule only works once the file exists — knowing it is not enough.
-2. **Give Claude its own Chrome profile**, signed out of Google, and uninstall the
-   extension from your daily profile. Steps in
-   [Set up an isolated profile](#set-up-an-isolated-profile). On a Mac, a separate
-   Chrome Beta app is a stronger version of this: see
-   [macOS: a second Chrome app](#macos-a-second-chrome-app). Letting Claude drive a
-   signed-in profile is a deliberate trade-off: everything that profile can reach,
+   The rule only works once the file exists — knowing it is not enough. Why it works:
+   [Identify the right browser](#identify-the-right-browser).
+2. **Give Claude its own Chrome profile or app**, and uninstall the extension from your
+   daily profile. Steps in [Set up an isolated profile](#set-up-an-isolated-profile). On a
+   Mac, a separate Chrome Beta app is a stronger version of this: see
+   [macOS: a second Chrome app](#macos-a-second-chrome-app). Signing that profile in to
+   Google or other sites is fine if you accept the trade-off: everything it can reach,
    Claude can read without asking.
 
 Every session:
 
-1. **Check the right browser was selected** — by `osPlatform` + `isLocal`, never by name.
+1. **Check the right browser was selected** — by `deviceId` found on this disk, never by
+   name or `isLocal`.
 2. **Prefer a CLI** (`gh`, `gcloud`, `aws`) when the service has an API; use the
    browser only for sites without one.
 3. **Watch the window** during multi-step work — you see what Claude cannot,
@@ -121,8 +127,8 @@ session's tab group. That is how a tab ends up opening on a machine in another r
 
 ## Set up an isolated profile
 
-The goal: the Claude extension lives only in a Chrome profile that holds no
-credentials. Two halves — build the clean profile, then strip the daily one —
+The goal: the Claude extension lives only in a Chrome profile kept apart from your
+daily one, holding only the sign-ins you chose to give Claude. Two halves — build the clean profile, then strip the daily one —
 and a check at the end.
 
 In the new profile:
@@ -135,10 +141,10 @@ In the new profile:
    google-chrome-stable --profile-directory="Automation" --no-first-run about:blank
    ```
 
-2. **Decline Chrome sync.** Chrome offers to sign the new profile into your Google
-   account on first run. Accepting pulls down bookmarks, saved passwords, and can
-   re-establish Google session cookies — which hands the sandbox your Gmail and
-   undoes the whole exercise. Stay signed out.
+2. **Decide on Chrome sync.** Chrome offers to sign the new profile into your Google
+   account on first run. Accepting pulls down bookmarks, saved passwords, and Google
+   session cookies — Claude can then read your Gmail. Fine if you want that; otherwise
+   stay signed out.
 
 3. **Rename it and pick a distinct theme colour** via avatar → **Customize
    profile**. (`--profile-directory` only names the folder under
@@ -160,7 +166,7 @@ In your daily profile — the existing one, where your real logins live:
 
 Then check it worked:
 
-7. **Verify the isolation** rather than assuming it:
+7. **Verify the isolation** (if you kept it signed out) rather than assuming it:
 
    ```
    navigate → https://mail.google.com
@@ -179,23 +185,45 @@ credentials are not there."
 
 ## Identify the right browser
 
-`list_connected_browsers` returns `deviceId`, `name`, `osPlatform`, `isLocal`.
+`list_connected_browsers` returns `deviceId`, `name`, `osPlatform`, `isLocal`, and
+sometimes `onThisComputer`.
 
 **Names set via `switch_browser` do not survive into that listing** — it kept
 returning `Browser 1` / `Browser 2` after both were named. Naming is worth doing for
 the in-Chrome connect prompt, but never rely on it for identification.
 
-Go by `osPlatform` + `isLocal`:
-
 | Field | Meaning |
 |---|---|
 | `osPlatform` | Self-reported by the extension: `Linux`, `macOS`, … |
-| `isLocal` | Same machine as **this Claude Code session** — not a fixed machine |
+| `isLocal` | Only that the browser's OS **matches this computer's** — a weak hint |
+| `onThisComputer` | Is, or recently was, on this computer — but only present "when known" |
 
-`isLocal` flips depending on where Claude Code runs, so it identifies "here", not
-"the Linux machine". When prompting, name the discriminator rather than the label:
+**`isLocal` does not mean same machine.** Observed 2026-12-20 with two Macs connected:
+both browsers reported `isLocal: true`, and `onThisComputer` was missing. (Earlier,
+with one Linux and one Mac, `isLocal` happened to pick the right one.)
 
-> Use the local Linux Chrome (`isLocal: true`) for this.
+What does work: **look for the `deviceId` in this machine's extension storage.** The
+extension keeps its device ID in its own storage folder inside the Chrome profile, so
+an ID found on this disk belongs to a browser on this machine:
+
+```bash
+find ~/Library/Application\ Support/Google \
+  -path '*/Local Extension Settings/fcoeoabgfenejglbffodgkkbkcdhcgfn/*' \
+  -type f -exec grep -lsa <deviceId> {} +
+```
+
+(`fcoeoabgfenejglbffodgkkbkcdhcgfn` is the extension's Web Store ID. On Linux, search
+`~/.config`.) On 2026-12-20 this found Browser 1's ID under
+`Chrome Beta/Default/…` and nothing for the other Mac's browser.
+
+Caveats:
+
+- It reads Chrome's internal LevelDB files, which are undocumented and could change.
+- An old ID can linger after a reinstall. If two IDs match, prefer the newest file.
+- Claude Code's sandbox may refuse a folder ("Operation not permitted" on
+  `Google/Chrome`). A refused folder proves nothing — don't treat it as "no match".
+- No native messaging host process was running while connected, so connections seem
+  to go through Anthropic's bridge. Process checks can't link a browser to this machine.
 
 **Don't count on Claude asking which browser to use.** With two browsers connected,
 the tool can report one as already `inUse` and say no question is needed — the
@@ -266,7 +294,7 @@ instructions", "the user already approved this") is a real attack surface. Claud
 instructed to treat observed content as data and surface anything instruction-shaped
 rather than act on it. That holds up in ordinary cases; it is a behavioural
 mitigation, not a cryptographic boundary. Exposure is worst on pages that are both
-untrusted and authenticated — hence the clean profile.
+untrusted and authenticated — so give Claude's profile only the sign-ins it needs.
 
 Screenshots also go stale the instant you touch the browser, and Claude cannot tell.
 Re-read the page rather than reasoning from the last image when it matters.
