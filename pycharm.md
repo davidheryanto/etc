@@ -39,6 +39,28 @@ The shortcut above is stored as:
 Close PyCharm before editing these files by hand: it writes its settings back on exit.
 More on the settings folder: [jetbrains.md](jetbrains.md#settings-are-xml-files).
 
+## Completion
+
+### Stop completion from adding `()` after a function name
+
+With **Insert paired brackets** off (Settings → Editor → General → Smart Keys), typing `)`
+no longer steps over an existing `)`. Completion still inserts `()` after a function name,
+so closing the call by hand leaves `))`.
+
+To make completion insert the name only: **Settings → Editor → General → Code Completion →
+Popup** → untick **Insert parentheses automatically when applicable**. Parameter info no longer
+pops up by itself; `⌘P` shows it.
+
+The same from a script, for a new machine. Quit PyCharm first, since it writes its settings
+back on exit. [pycharm/completion-parens.py](pycharm/completion-parens.py) edits
+`options/editor.xml` in the newest `PyCharm<version>` folder:
+
+```bash
+pycharm/completion-parens.py off      # completion inserts the name only
+pycharm/completion-parens.py on       # back to PyCharm's default
+pycharm/completion-parens.py status   # show the current value, change nothing
+```
+
 ## Navigation
 
 | Action | Shortcut |
