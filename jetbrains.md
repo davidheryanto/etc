@@ -21,6 +21,49 @@
 | Join lines (also merges a multi-line string) | `⌃⇧J` |
 | Insert a live template (JetBrains' name for snippets) | `⌘J` |
 
+### Make `⌘D` select the next occurrence, as in VS Code and Sublime
+
+The default keymap puts this action on `⌃G` and uses `⌘D` to duplicate a line. My keymap
+("macOS copy") changes two shortcuts, matching JetBrains' built-in "Sublime Text (macOS)"
+keymap:
+
+| Action | Default | Mine |
+|---|---|---|
+| Add Selection for Next Occurrence | `⌃G` | `⌃G` and `⌘D` |
+| Duplicate Line or Selection | `⌘D` | `⇧⌘D` (Sublime's shortcut) |
+
+In **Settings** → **Keymap**, right-click each action → **Add Keyboard Shortcut**. When
+PyCharm reports a conflict, choose **Remove**. The keymap file then holds:
+
+```xml
+<action id="SelectNextOccurrence">
+  <keyboard-shortcut first-keystroke="control G" />
+  <keyboard-shortcut first-keystroke="meta D" />
+</action>
+<action id="EditorDuplicate">
+  <keyboard-shortcut first-keystroke="shift meta D" />
+</action>
+<action id="SendEOF" />                 <!-- ⌘D in the Python console -->
+<action id="Compare.SameVersion" />     <!-- ⌘D: compare with the last commit -->
+<action id="CompareTwoFiles" />         <!-- ⌘D: Compare Files -->
+<action id="Diff.ShowDiff" />           <!-- ⌘D: Show Diff, e.g. in the Commit window -->
+<action id="Diff.ShowSettingsPopup" />  <!-- ⇧⌘D in the diff viewer -->
+```
+
+An empty `<action … />` removes all of that action's default shortcuts. Each action above
+had only the one in its comment.
+
+Remove `⌘D` from the compare actions as well. Otherwise, when the new shortcut isn't
+handled where you press it (in a notebook, for example), `⌘D` opens a diff against the
+last commit instead. Those actions stay in the right-click and VCS menus, and `⏎` or a
+double-click opens a diff in the Commit window.
+
+To see every action on a shortcut, use the **Find Actions by Shortcut** icon (a magnifier
+with a keyboard) next to the Keymap search box.
+
+I left the other VS Code / Sublime shortcuts out because PyCharm already uses their keys:
+`⌘U` is Go to Super Method and `⌘K` is Commit.
+
 ### Code folding
 
 | Action | Shortcut |
