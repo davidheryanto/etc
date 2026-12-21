@@ -1,0 +1,42 @@
+/* The rules that have to be in the page itself: the highlights' paint, and
+   the two states marks.js sets on <html>. Inserted as an author sheet, as
+   the page's own are: a ::highlight() rule from a user sheet is not painted.
+   So an !important here beats the page's plain rules, not its !important
+   ones. Everything the controls look like is in the shadow root (marks.css,
+   ui.css).
+
+   No text colour is set, unlike in the viewer: the page keeps its own, and
+   one fill reads on a light page as yellow under dark text and on a dark
+   page as a dim gold under light text. */
+::highlight(lv-mark) {
+	background-color: rgb(255 214 10 / 0.38);
+}
+
+::highlight(lv-mark-current) {
+	background-color: rgb(255 200 0 / 0.6);
+}
+
+::highlight(lv-mark-noted) {
+	text-decoration: underline 1.5px rgb(214 158 0);
+	text-underline-offset: 4px;
+}
+
+html.over-mark body {
+	cursor: pointer !important;
+}
+
+html.marking ::selection {
+	background: rgb(255 214 10 / 0.55) !important;
+}
+
+/* The element the shadow root hangs on: nothing of the page's is inherited
+   into the controls. */
+.marks-ui {
+	all: initial !important;
+}
+
+@media print {
+	.marks-ui {
+		display: none !important;
+	}
+}

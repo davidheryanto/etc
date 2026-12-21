@@ -1,0 +1,173 @@
+/* The list page, in the viewer's look: its colours, type and measure. */
+:root {
+	color-scheme: light dark;
+	--plane: light-dark(#fff, #1d1d1f);
+	--canvas: light-dark(#f5f5f7, #29292c);
+	--ink: light-dark(#1d1d1f, #e8e8ed);
+	--text: light-dark(#1d1d1f, #d1d1d6);
+	--secondary: light-dark(#6e6e73, #a1a1a6);
+	--rule: light-dark(#d2d2d7, #424245);
+	--link: light-dark(#0066cc, #4da3ff);
+	--gold: light-dark(rgb(255 200 0), rgb(255 205 60));
+	--danger: light-dark(#c9200f, #ff6961);
+}
+
+* {
+	box-sizing: border-box;
+}
+
+body {
+	margin: 0;
+	background: var(--plane);
+	color: var(--text);
+	font: 400 15px/1.5 -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+	letter-spacing: -0.011em;
+}
+
+main {
+	max-width: 720px;
+	margin: 0 auto;
+	padding: 56px 24px 96px;
+}
+
+h1 {
+	margin: 0;
+	color: var(--ink);
+	font-size: 28px;
+	line-height: 1.2;
+	letter-spacing: -0.02em;
+	text-wrap: balance;
+}
+
+.lede {
+	margin: 6px 0 20px;
+	color: var(--secondary);
+}
+
+input[type="search"] {
+	width: 100%;
+	padding: 8px 12px;
+	border: 1px solid var(--rule);
+	border-radius: 9px;
+	background: var(--canvas);
+	color: var(--ink);
+	font: inherit;
+}
+
+input[type="search"]:focus-visible {
+	outline: 2px solid var(--link);
+	outline-offset: 1px;
+}
+
+.site {
+	margin-top: 36px;
+}
+
+.site-head {
+	display: flex;
+	align-items: baseline;
+	gap: 12px;
+	padding-bottom: 6px;
+	border-bottom: 1px solid var(--rule);
+}
+
+.site-head h2 {
+	flex: 1;
+	min-width: 0;
+	margin: 0;
+	color: var(--secondary);
+	font-size: 13px;
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+
+.page {
+	padding: 16px 0 4px;
+}
+
+.page + .page {
+	border-top: 1px solid var(--rule);
+	margin-top: 12px;
+}
+
+.page-head {
+	display: flex;
+	align-items: baseline;
+	gap: 12px;
+}
+
+.page-head a {
+	flex: 1;
+	min-width: 0;
+	color: var(--ink);
+	font-size: 17px;
+	font-weight: 600;
+	line-height: 1.3;
+	text-decoration: none;
+	overflow-wrap: anywhere;
+}
+
+.page-head a:hover {
+	color: var(--link);
+	text-decoration: underline;
+}
+
+.where {
+	margin: 2px 0 10px;
+	color: var(--secondary);
+	font-size: 12px;
+	overflow-wrap: anywhere;
+}
+
+blockquote {
+	margin: 0 0 10px;
+	padding-left: 12px;
+	border-left: 2px solid var(--gold);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.note {
+	margin: -4px 0 12px 14px;
+	color: var(--secondary);
+	font-size: 14px;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+button {
+	flex: none;
+	padding: 2px 6px;
+	appearance: none;
+	border: 0;
+	border-radius: 6px;
+	background: none;
+	color: var(--secondary);
+	font: inherit;
+	font-size: 12px;
+	cursor: pointer;
+}
+
+button:hover,
+button:focus-visible {
+	color: var(--ink);
+	background: var(--canvas);
+	outline: 0;
+}
+
+button.sure,
+button.sure:hover {
+	color: var(--danger);
+	font-weight: 600;
+}
+
+.empty,
+.foot {
+	margin-top: 40px;
+	color: var(--secondary);
+	font-size: 13px;
+}
+
+[hidden] {
+	display: none;
+}

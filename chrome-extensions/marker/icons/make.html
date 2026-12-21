@@ -1,0 +1,29 @@
+<!doctype html><meta charset="utf-8">
+<!-- Source for the PNGs here: the pen (Lucide's "highlighter", as marks.js draws
+     it) on a canvas, written out as base64 PNGs keyed by file name. test/run.py
+     icons writes them to this folder:   python3 test/run.py icons
+     icon-*: the extension's own, and the button in marker mode. idle-*: the
+     button before the highlighter is in the tab. loaded-*: once it is. --><pre id="out"></pre><script>
+const pen = ["m9 11-6 6v3h9l3-3", "m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"];
+const draw = (size, { bg, stroke, scale, width }) => {
+	const c = document.createElement("canvas");
+	c.width = c.height = size;
+	const g = c.getContext("2d");
+	if (bg) { g.fillStyle = bg; g.beginPath(); g.roundRect(0, 0, size, size, size * 0.22); g.fill(); }
+	const k = (size * scale) / 24;
+	g.translate((size - 24 * k) / 2, (size - 24 * k) / 2);
+	g.scale(k, k);
+	g.strokeStyle = stroke; g.lineWidth = width; g.lineCap = g.lineJoin = "round";
+	for (const d of pen) g.stroke(new Path2D(d));
+	return c.toDataURL("image/png").split(",")[1];
+};
+const looks = {
+	icon: { bg: "#ffd60a", stroke: "#1d1d1f", scale: 0.7, width: 2.2 },
+	idle: { stroke: "#80868b", scale: 0.96, width: 2 },
+	loaded: { stroke: "#c98f00", scale: 0.96, width: 2.2 },
+};
+const out = {};
+for (const s of [16, 32, 48, 128]) out[`icon-${s}`] = draw(s, looks.icon);
+for (const s of [16, 32]) { out[`idle-${s}`] = draw(s, looks.idle); out[`loaded-${s}`] = draw(s, looks.loaded); }
+document.getElementById("out").textContent = JSON.stringify(out);
+</script>

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pages with highlights</title>
+<link rel="icon" href="icons/icon-32.png">
+<link rel="stylesheet" href="list.css">
+</head>
+<body>
+<main>
+	<header>
+		<h1>Pages with highlights</h1>
+		<p class="lede" id="summary"></p>
+		<input type="search" id="filter" placeholder="Filter by title, address, passage or note" aria-label="Filter" autocomplete="off" spellcheck="false">
+	</header>
+	<div id="sites"></div>
+	<p class="empty" id="empty" hidden></p>
+	<p class="foot">Opening a page from here does not show its highlights by itself: click Marker's button there, and they are painted again.</p>
+</main>
+<script src="marks-store.js"></script>
+<script src="page-key.js"></script>
+<script src="list.js"></script>
+</body>
+</html>
