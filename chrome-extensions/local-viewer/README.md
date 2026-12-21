@@ -326,7 +326,8 @@ this file only, and come back when you open it again.
 - **Delete:** with a highlight selected, press **Backspace** or **Delete**,
   or click **Delete** in its card. For ten seconds afterwards, **Undo** in
   the message at the bottom, or **⌘Z** (**Ctrl+Z** on Windows and Linux),
-  brings it back with its note.
+  brings it back with its note. **⌘Z** straight after making a highlight
+  removes it again, if it is still on screen.
 - **Note:** with a highlight selected, press **↵**, start typing, click the
   note, or click the highlight again (a double-click works too). The note
   saves as you type. **Esc**, **⌘↵** (**Ctrl+↵**) or a click elsewhere

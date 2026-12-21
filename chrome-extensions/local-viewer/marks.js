@@ -15,7 +15,8 @@
 //
 // Working with one: a click selects it, drawn with a ring, and shows its
 // card in the margin: the note as text, and Delete, Copy and Note. Backspace
-// or Delete removes it, with an Undo (and Cmd/Ctrl+Z) for a few seconds;
+// or Delete removes it, with an Undo (and Cmd/Ctrl+Z) for a few seconds,
+// and Cmd/Ctrl+Z straight after making one takes it back;
 // Enter, a click on the note, a second click on the highlight, or simply
 // typing edits the note, which saves as you type; Escape, Cmd/Ctrl+Enter or
 // a click elsewhere closes the card. Chosen with a prototype of four ways
@@ -48,12 +49,22 @@
 	const store = typeof chrome !== "undefined" && chrome.storage ? chrome.storage.local : null;
 	if (!store) return;
 	const { normal, apply } = self.marksStore;
-	const KEY = self.marksStore.key(location.href);
+	// What differs where this runs. In the viewer nothing is set, and every
+	// default below is the viewer's. The Marker extension carries a copy of
+	// this file for web pages (its sync-marks.sh) and sets self.marksHost
+	// first, in its host.js: the whole page as the root, an address as the
+	// key, its own layer for the controls.
+	const host = self.marksHost || {};
+	const keyOf = host.key || self.marksStore.key;
+	let KEY = keyOf(location.href);
+	const send = host.send || ((op) => chrome.runtime.sendMessage({ type: "marks", op }));
+	// "No longer in the file", or on the page.
+	const WHERE = host.where || "in the file";
 
 	let marks = []; // as stored (marks-store.js), plus changes still on their way
 	const live = new Map(); // uid → Range, for the marks found in this render
 	const byUid = (uid) => marks.find((m) => m.uid === uid);
-	const main = () => document.querySelector("main.prose");
+	const main = host.root || (() => document.querySelector("main.prose"));
 	const clip = (text, n) => (text.length > n ? text.slice(0, n - 1) + "…" : text);
 
 	// ---------------------------------------------------------- Text
@@ -61,7 +72,7 @@
 	// Controls the viewer adds are not text: a copy button's label or a
 	// diagram's SVG labels would otherwise land inside a quote.
 	// Nor is a drawn diagram's source, which stays in the page hidden.
-	const SKIP = "button, .copy, svg, .toc, script, style, .marks-ui, .diagram > pre";
+	const SKIP = "button, .copy, svg, .toc, script, style, .marks-ui, .diagram > pre" + (host.skip ? ", " + host.skip : "");
 	const textNodes = () => {
 		const root = main();
 		if (!root) return [];
@@ -232,6 +243,10 @@
 	// from storage mid-flight still shows them.
 	let confirmed = [];
 	const outstanding = [];
+	// The highlight made last in this tab, by uid, while making it is still
+	// the last thing done to the marks: what Cmd/Ctrl+Z takes back. Any
+	// other change (a removal, a note, an Undo) lets go of it.
+	let lastMade = null;
 	// An open card stays bound to its mark by uid: with no words of its own
 	// unwritten, it shows the note as it now stands. A mark removed
 	// elsewhere shuts it.
@@ -271,11 +286,13 @@
 		if (i >= 0) outstanding.splice(i, 1);
 	};
 	const reread = (finish) => {
-		const n = ++reads;
-		return store.get(KEY).then((items) => {
-			if (n > landed) {
+		// The key as it was when the read began: one that lands after a host
+		// said the page moved on is another page's list, and is dropped.
+		const n = ++reads, key = KEY;
+		return store.get(key).then((items) => {
+			if (n > landed && key === KEY) {
 				landed = n;
-				confirmed = normal(items && items[KEY]);
+				confirmed = normal(items && items[key]);
 				for (const op of [...outstanding]) if (op.answered < n) retire(op);
 			}
 		}, () => {}).then(() => {
@@ -289,10 +306,11 @@
 	// tab: the change is undone, so the page never shows a mark that will
 	// not be there next time.
 	const commit = (op) => {
+		if (op.kind !== "add") lastMade = null;
 		outstanding.push(op);
 		rebuild();
 		const done = () => retire(op);
-		return new Promise((resolve) => resolve(chrome.runtime.sendMessage({ type: "marks", op }))).then(
+		return new Promise((resolve) => resolve(send(op))).then(
 			(list) => {
 				if (!Array.isArray(list)) throw new Error("not written");
 				op.answered = reads;
@@ -394,7 +412,9 @@
 			note: "",
 			created: Date.now(),
 		};
-		commit({ kind: "add", mark: { uid: self.marksStore.uid(mark), ...mark } });
+		const uid = self.marksStore.uid(mark);
+		commit({ kind: "add", mark: { uid, ...mark } });
+		lastMade = uid;
 	};
 
 	// ---------------------------------------------------------- UI
@@ -403,6 +423,9 @@
 	const ui = document.createElement("div");
 	ui.className = "marks-ui";
 	document.documentElement.appendChild(ui);
+	// Where the controls go: the element itself, or what a host puts in it
+	// (a shadow root, so a web page's styles never reach them).
+	const layer = host.layer ? host.layer(ui) : ui;
 	const el = (tag, className, html) => {
 		const e = document.createElement(tag);
 		if (className) e.className = className;
@@ -430,13 +453,14 @@
 	pen.setAttribute("aria-label", "Marker");
 	pen.setAttribute("aria-pressed", "false");
 	corner.append(copyButton, pen);
-	ui.append(corner);
+	layer.append(corner);
 
 	let marking = false;
 	const setMarking = (on) => {
 		marking = on;
 		pen.setAttribute("aria-pressed", String(on));
 		document.documentElement.classList.toggle("marking", on);
+		if (host.marking) host.marking(on);
 	};
 	// A pointer click leaves no focus behind, or the button would show a
 	// focus ring at the next key press; a keyboard press keeps it.
@@ -463,7 +487,7 @@
 	// A word or two in the bottom right corner, for a moment.
 	const counter = el("div", "marks-counter");
 	counter.setAttribute("role", "status");
-	ui.append(counter);
+	layer.append(counter);
 	const say = (text) => {
 		counter.textContent = text;
 		counter.classList.add("show");
@@ -494,7 +518,7 @@
 		return b;
 	};
 	const ring = el("div");
-	ui.append(ring);
+	layer.append(ring);
 	const card = el("div", "marks-note");
 	card.hidden = true;
 	const cardQuote = el("div", "marks-quote");
@@ -511,7 +535,7 @@
 	const done = button(`Done<kbd>${MAC ? "⌘" : "Ctrl+"}${ENTER}</kbd>`, "", " marks-done");
 	row.append(remove, copyOne, edit, done);
 	card.append(cardQuote, view, area, row);
-	ui.append(card);
+	layer.append(card);
 	let openMark = null;
 	let cardMode = "view";
 	// Words typed in a card and not yet written, by uid: kept until a write
@@ -659,16 +683,21 @@
 	toast.hidden = true;
 	toast.setAttribute("role", "status");
 	const undoButton = button(`Undo<kbd>${MAC ? "⌘Z" : "Ctrl+Z"}</kbd>`, "", " marks-undo");
-	toast.append(el("span", "", "Highlight deleted"), undoButton);
-	ui.append(toast);
-	let removed = null;
+	const toastLabel = el("span", "", "Highlight deleted");
+	toast.append(toastLabel, undoButton);
+	layer.append(toast);
+	// What the Undo would bring back: one highlight, or every highlight of
+	// the page removed together (removeAll), never both.
+	let removed = null, removedAll = null;
 	const hideToast = () => {
 		clearTimeout(toast.timer);
 		toast.hidden = true;
-		removed = null;
+		removed = removedAll = null;
 	};
-	const showToast = (gone) => {
+	const showToast = (gone, all = null) => {
 		removed = gone;
+		removedAll = all;
+		toastLabel.textContent = all ? `${all.length} highlight${all.length === 1 ? "" : "s"} deleted` : "Highlight deleted";
 		toast.hidden = false;
 		clearTimeout(toast.timer);
 		toast.timer = setTimeout(hideToast, 10000);
@@ -685,6 +714,32 @@
 			if (ok && !byUid(uid)) unsaved.delete(uid);
 			if (!ok && removed === gone) hideToast();
 		});
+	};
+	// Every highlight of the page at once, for a host that has somewhere to
+	// ask for it (Marker: its button's menu). One removal each, as a single
+	// one is written, and one Undo for the lot: each goes back as a single
+	// one does, with its note and any words not yet written.
+	const removeAll = () => {
+		closeNote();
+		if (!marks.length) return say("No highlights here");
+		const gone = marks.map((m) => ({ ...m, note: noteOf(m) }));
+		showToast(null, gone);
+		for (const { uid } of gone) {
+			commit({ kind: "remove", uid }).then((ok) => {
+				if (ok && !byUid(uid)) unsaved.delete(uid);
+			});
+		}
+	};
+	// Not one that another highlight now lies over (again): Undo never
+	// makes a second highlight over a first.
+	const undoAll = () => {
+		const gone = removedAll;
+		hideToast();
+		for (const m of gone) {
+			const there = again(m);
+			if (there !== false) commit({ kind: "restore", mark: m, onto: there ? there.uid : m.uid });
+		}
+		return true;
 	};
 	// Shown again where it came back, any fold around it opened and
 	// scrolled to if the reader has moved on, so its card is never out of
@@ -712,6 +767,7 @@
 	// let go of only once its very words are stored. A write that fails
 	// offers the Undo again, with any words typed on the card it opened.
 	const undo = () => {
+		if (removedAll) return undoAll();
 		if (!removed) return false;
 		const m = removed;
 		const there = again(m);
@@ -738,6 +794,20 @@
 		return true;
 	};
 	undoButton.addEventListener("click", undo);
+	// Cmd/Ctrl+Z with no removal to take back: the highlight just made goes,
+	// a stray drag in marker mode being the likeliest slip. Only while it
+	// can be seen (scrolled off or folded away, the key does nothing: no key
+	// removes a highlight out of sight), and as a removal like any other, so
+	// the Undo is offered and a second Cmd/Ctrl+Z puts it back.
+	const unmake = () => {
+		const m = lastMade && byUid(lastMade);
+		const r = m && live.get(m.uid);
+		if (!r) return false;
+		const b = r.getBoundingClientRect();
+		if (b.bottom <= 0 || b.top >= innerHeight || b.right <= 0 || b.left >= innerWidth) return false;
+		removeMark(m.uid);
+		return true;
+	};
 
 	// The highlight under a point, if any.
 	const markAt = (x, y) => {
@@ -783,7 +853,7 @@
 
 	// ---------------------------------------------------------- Find
 	const ticks = el("div", "marks-ticks");
-	ui.append(ticks);
+	layer.append(ticks);
 	// The outermost closed <details> around a node: what a reader sees in
 	// place of a passage folded inside it.
 	const foldOf = (node) => {
@@ -946,7 +1016,7 @@
 			// removed and does not linger forever.
 			...lost.map((m, i) => {
 				// Opened again where it can be seen, as the note if it was.
-				const t = tick(" gone", innerHeight - 20 - i * TICK, "No longer in the file: " + clip(m.quote, 60), () => {
+				const t = tick(" gone", innerHeight - 20 - i * TICK, `No longer ${WHERE}: ` + clip(m.quote, 60), () => {
 					openNote(m, openMark && openMark.uid === m.uid ? "edit" : "view");
 				});
 				t.setAttribute("aria-label", t.title);
@@ -998,19 +1068,23 @@
 	// step on; and none of it while text is selected, where H highlights
 	// the selection as ever. Enter or Space on a focused link, summary or button keeps its
 	// own action. Cmd/Ctrl+Z takes back the last removal while its Undo
-	// shows; in the note box it is the box's own undo.
+	// shows, and otherwise the highlight just made (unmake); in the note box
+	// it is the box's own undo.
 	document.addEventListener("keydown", (event) => {
 		if (event.defaultPrevented) return;
-		if (event.target.closest && event.target.closest("input, textarea, select, [contenteditable], dialog")) return;
+		// Where the key was pressed: in a host's shadow root, event.target is
+		// only the root's element, not the note box inside it.
+		const at = (event.composedPath && event.composedPath()[0]) || event.target;
+		if (at.closest && at.closest("input, textarea, select, [contenteditable], dialog")) return;
 		if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "z") {
-			if (undo()) event.preventDefault();
+			if (undo() || unmake()) event.preventDefault();
 			return;
 		}
 		const plain = !event.metaKey && !event.ctrlKey && !event.altKey;
 		// A character typed with Option on a Mac, or AltGr (Ctrl+Alt) on
 		// Windows, is still typing; Cmd or Ctrl alone is a shortcut.
 		const typed = !event.metaKey && (!event.ctrlKey || event.altKey);
-		const native = (event.key === "Enter" || event.key === " ") && event.target.closest && event.target.closest("a, summary, button");
+		const native = (event.key === "Enter" || event.key === " ") && at.closest && at.closest("a, summary, button");
 		if (event.key === "Escape" && openMark && plain) {
 			closeNote();
 			return event.preventDefault();
@@ -1029,8 +1103,11 @@
 			if (typed && [...k].length === 1 && !/^[\s[\]]$/.test(k)) return setMode("edit");
 		}
 		if (!plain) return;
-		if (event.key === "m" || event.key === "M") setMarking(!marking);
-		else if ((event.key === "h" || event.key === "H") && selectionRange()) create();
+		// M and H are the viewer's: a web page has its own use for letters,
+		// and a host gives the two their own shortcuts (host.letters false).
+		const letters = host.letters !== false;
+		if (letters && (event.key === "m" || event.key === "M")) setMarking(!marking);
+		else if (letters && (event.key === "h" || event.key === "H") && selectionRange()) create();
 		else if (event.key === "]" || event.key === "[") step(event.key === "]" ? 1 : -1);
 		else if (event.key === "Escape" && marking) setMarking(false);
 		else return;
@@ -1065,7 +1142,8 @@
 			.sort((a, b) => live.get(a.uid).compareBoundaryPoints(Range.START_TO_START, live.get(b.uid)));
 		const gone = marks.filter((m) => !live.has(m.uid));
 		const date = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
-		const lines = [`# Highlights: ${literal(document.title || file)}`, "", `From \`${file.replace(/`/g, "")}\`, ${date}.`];
+		const from = host.from ? host.from() : `\`${file.replace(/`/g, "")}\``;
+		const lines = [`# Highlights: ${literal(document.title || file)}`, "", `From ${from}, ${date}.`];
 		const entry = (m) => lines.push("", ...entryOf(m));
 		let section;
 		for (const m of inFile) {
@@ -1077,7 +1155,7 @@
 			entry(m);
 		}
 		if (gone.length) {
-			lines.push("", "## No longer in the file");
+			lines.push("", "## No longer " + WHERE);
 			gone.forEach(entry);
 		}
 		return lines.join("\n") + "\n";
@@ -1086,5 +1164,34 @@
 	// ---------------------------------------------------------- Start
 	// Every render replaces the body's children; find the marks again then.
 	new MutationObserver(() => paint(true)).observe(document.body, { childList: true });
-	reread();
+	// For a host: what its toolbar button and shortcuts do, a fresh look for
+	// the marks in a page that changed under them, and the page's address
+	// having changed without a load, which makes it another page with its
+	// own marks.
+	// The first read: what a host asks for as it starts waits for it, so
+	// "all the highlights" is never the none of a list not yet read.
+	const first = reread();
+	if (host.ready) {
+		host.ready({
+			toggle() {
+				closeNote();
+				setMarking(!marking);
+			},
+			highlight: create,
+			removeAll: () => first.then(removeAll),
+			refresh: () => paint(true),
+			moved() {
+				const key = keyOf(location.href);
+				if (key === KEY) return;
+				closeNote();
+				hideToast();
+				KEY = key;
+				confirmed = [];
+				outstanding.length = 0;
+				unsaved.clear();
+				lastMade = null;
+				reread();
+			},
+		});
+	}
 })();
