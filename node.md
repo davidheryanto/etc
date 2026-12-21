@@ -1,37 +1,69 @@
 # Node.js cheatsheet
 
-> Personal cheatsheet — Node 24 LTS era (2026). Direct install, current defaults, fewer dependencies.
+> Personal cheatsheet — Node 26 LTS era (2026). Current defaults, fewer dependencies.
 
 ## Contents
 
-- **Install Node** — official binary, no sudo, no package manager
+- **Install Node** — `fnm` on macOS, official binary or `fnm` on Linux; no sudo either way
 - **Run code** — run a script, `--watch`, `--env-file`, REPL, shell-out
 - **npm** — `install` vs `ci`, scripts, `overrides`, inspect a package, `~/.npmrc`
 - **Supply-chain safety (npm/npx)** — two vectors (install-hook vs npx-run), configure once, read the name, install-don't-npx, sandbox, verify
 - **Project setup** — ESM default, `package.json` essentials
 - **Recipes** — path, fs, crypto, http one-liners
 
-## Install Node — official binary, no sudo, no package manager
+## Install Node
 
-One method for every machine: download the official prebuilt binary into a
-user-owned dir and put it on `PATH`. No `sudo`, no `dnf`/`brew`, and `npm install -g`
-works without root because the prefix is yours.
+Every method here needs no `sudo`, and `npm install -g` works without root because the prefix is
+user-owned. The current LTS line is on <https://nodejs.org/en/download>.
 
-Grab the current LTS version string from <https://nodejs.org/en/download>, then:
+### macOS — fnm
+
+[`fnm`](https://github.com/Schniz/fnm) is a single binary that installs Node versions side by
+side and switches between them:
 
 ```bash
-V=v24.17.0   # ← set to the current LTS from the link above
-
-# Linux (x64)
-cd ~ && curl -fsSL https://nodejs.org/dist/$V/node-$V-linux-x64.tar.xz | tar xJ
-mv node-$V-linux-x64 ~/.node
-
-# macOS (Apple Silicon; use darwin-x64 on Intel)
-cd ~ && curl -fsSL https://nodejs.org/dist/$V/node-$V-darwin-arm64.tar.gz | tar xz
-mv node-$V-darwin-arm64 ~/.node
+brew install fnm
+echo 'eval "$(fnm env --use-on-cd)"' >> ~/.zshrc   # then open a new shell
+fnm install 26 && fnm default 26   # 26 = the LTS line; resolves to its newest release
+node -v && npm -v
 ```
 
-Add to `PATH` in `~/.zshrc` (or `~/.bashrc`), then restart the shell:
+Day to day:
+
+```bash
+fnm install 24      # a second version, side by side
+fnm use 24          # switch this shell only
+fnm list            # installed versions (fnm list-remote: everything available)
+fnm uninstall 24
+```
+
+- **Per-project version:** with `--use-on-cd`, a `.node-version` file (a bare `24`) switches
+  the version when you `cd` into the project. Run `fnm install` there once if that version
+  isn't installed yet.
+- **Upgrading** is the same two commands as installing: `fnm install 26` fetches the newest
+  26.x and `fnm default 26` moves the default to it. The old release stays until you
+  `fnm uninstall` it, so rollback is free.
+- **Globals are per version:** each version has its own `npm install -g` packages and its own
+  bundled npm, so reinstall them after moving to a new version (`npm ls -g --depth=0` lists
+  them).
+- **`node` exists only in shells that ran `fnm env`.** Something that doesn't read `~/.zshrc`
+  (a GUI app, a launchd job) needs the fixed path of the default version instead:
+  `~/.local/share/fnm/aliases/default/bin`.
+
+### Linux — official binary
+
+Download the official prebuilt binary into a user-owned dir and put it on `PATH`; no `dnf`,
+no package manager:
+
+```bash
+V=v26.15.1   # ← set to the current LTS from the link above
+
+# x64
+cd ~ && curl -fsSL https://nodejs.org/dist/$V/node-$V-linux-x64.tar.xz | tar xJ
+mv node-$V-linux-x64 ~/.node
+```
+
+Add to `PATH` in `~/.bashrc` (or `~/.zshrc`), then restart the shell:
 
 ```bash
 export PATH="$HOME/.node/bin:$PATH"
@@ -51,7 +83,7 @@ first, then reinstall:
 
 ```bash
 npm ls -g --depth=0                  # note your globals (npm itself comes with Node)
-V=v24.21.0; P=darwin-arm64           # new LTS; linux-x64 on Linux
+V=v26.15.1; P=linux-x64              # new LTS
 # download + check BEFORE touching ~/.node; each && stops the chain on failure
 cd ~ && curl -fsSL https://nodejs.org/dist/$V/node-$V-$P.tar.gz | tar xz \
   && node-$V-$P/bin/node -v \
@@ -63,22 +95,40 @@ cd ~ && curl -fsSL https://nodejs.org/dist/$V/node-$V-$P.tar.gz | tar xz \
 # rm -rf ~/.node.old                 # by hand, once you're happy — not part of the paste
 ```
 
-`npm@latest` is in that list on purpose: each Node release bundles its own npm (v24.21.0 ships
-npm 11.19), so swapping `~/.node` silently downgrades an npm you'd upgraded yourself.
+`npm@latest` is in that list on purpose: each Node release bundles its own npm (v26.15.1 ships
+npm 11.21), so swapping `~/.node` silently downgrades an npm you'd upgraded yourself.
 
 Run it in a fresh shell, not one whose `PATH` predates the switch. A long-lived process
 (an editor, an agent session) keeps resolving the old `node`/`npm` until restarted.
 
-- **Pin a project's Node version** so collaborators / CI / future-you know the target — no tool required:
-  ```jsonc
-  // package.json
-  "engines": { "node": ">=24" }
-  ```
-  A `.node-version` file (a bare `24`) does the same and is what version managers read.
-- **Need multiple Node versions** for different projects? That's the one job a version
-  manager does — [`fnm`](https://github.com/Schniz/fnm) (fast, Node-only) or
-  [`mise`](https://mise.jdx.dev) (one tool for Node + Python + Go + …). Both read `.node-version`,
-  so adopting one later is near-free.
+### Linux — fnm (equally good; not tried here yet)
+
+Same tool and same commands as on macOS, and the one to pick when you need more than one Node
+version. Only the install differs: drop the release binary into a user-owned dir already on
+`PATH` (x64 shown; `fnm-arm64.zip` on ARM):
+
+```bash
+cd ~ && curl -fsSLO https://github.com/Schniz/fnm/releases/latest/download/fnm-linux.zip \
+  && unzip fnm-linux.zip -d ~/.local/bin && chmod +x ~/.local/bin/fnm && rm fnm-linux.zip
+echo 'eval "$(fnm env --use-on-cd)"' >> ~/.bashrc   # then open a new shell
+fnm install 26 && fnm default 26
+```
+
+Everything under [macOS — fnm](#macos--fnm) then applies as written. If `~/.node/bin` is
+still on `PATH` from the binary method, remove that line so the two don't compete.
+[`mise`](https://mise.jdx.dev) is the alternative if you want one tool for Node + Python +
+Go + …; both read `.node-version`.
+
+### Pin a project's Node version
+
+So collaborators / CI / future-you know the target — no tool required:
+
+```jsonc
+// package.json
+"engines": { "node": ">=26" }
+```
+
+A `.node-version` file (a bare `26`) does the same and is what version managers read.
 
 ## Run code
 
@@ -290,7 +340,7 @@ rm -rf ~/.npm/_npx/<hash>       # remove a bad / typo'd entry
   ```jsonc
   {
     "type": "module",
-    "engines": { "node": ">=24" },
+    "engines": { "node": ">=26" },
     "exports": "./index.js"        // modern entry map; prefer over "main"
   }
   ```
