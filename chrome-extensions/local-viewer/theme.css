@@ -1398,6 +1398,49 @@ dialog.viewer .arrow.next::after {
 	}
 }
 
+/* The way to the file's folder (content.js), in the other corner and as
+   quiet. */
+.folder-link {
+	position: fixed;
+	top: 12px;
+	left: 12px;
+	z-index: 3;
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	max-width: min(220px, 40vw);
+	height: 28px;
+	padding: 0 10px 0 6px;
+	border-radius: 8px;
+	color: var(--text-secondary);
+	font: 400 13px/1.2 var(--sans);
+	text-decoration: none;
+	opacity: 0.7;
+}
+
+.folder-link:hover,
+.folder-link:focus-visible {
+	background: var(--surface-2);
+	color: var(--ink);
+	opacity: 1;
+}
+
+.folder-link svg {
+	flex: none;
+}
+
+.folder-link span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+@media print {
+	.folder-link {
+		display: none;
+	}
+}
+
 /* Highlights and notes (marks.js). Painted with ::highlight(), so nothing
    here styles the document's own elements. Contrast of text on the fill,
    measured from screenshots: light 14.7:1, and 12.8:1 on the one [ or ]

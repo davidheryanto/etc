@@ -19,6 +19,11 @@
 	// refresh are the same.
 	const DATA = /\.jsonl?$/i.test(location.pathname);
 	const JSONL = /\.jsonl$/i.test(location.pathname);
+	// Code mode: a source file (code-types.js, which only the manifest's
+	// entry for these loads, with code-file.js and no markdown-it). Not a
+	// document either: code-file.js draws the whole page.
+	const LANGUAGE = window.codeTypes ? window.codeTypes.language(location.pathname) : null;
+	const CODE = LANGUAGE !== null;
 
 	// Fonts are declared here, not in theme.css: relative url() in
 	// content-script CSS resolves against the page's file:// folder, so the
@@ -131,7 +136,8 @@
 	// mode, where a just-created .json is the file about to be written:
 	// render it as what it is (not valid JSON; no records) so the refresh
 	// loop below is running when the first save lands.
-	if (!initial && !DATA) return;
+	// An empty source file (__init__.py) says that it is empty.
+	if (!initial && !DATA && !CODE) return;
 
 	// html: false keeps raw HTML in the markdown escaped instead of executed;
 	// markdown-it additionally refuses javascript: URLs in links by default.
@@ -141,7 +147,7 @@
 	// way Enter is in a composer; in a document it is a soft wrap.
 	// Not loaded at all in data mode: the manifest leaves markdown-it out
 	// for a .json, and nothing below reaches for `md` there.
-	const md = DATA
+	const md = DATA || CODE
 		? null
 		: window.markdownit({
 				html: false,
@@ -352,6 +358,15 @@
 		"javascript:", "vbscript:", "data:", "blob:", "filesystem:",
 	]);
 
+	const decoded = (part) => {
+		try {
+			return decodeURIComponent(part);
+		} catch {
+			return part;
+		}
+	};
+	const fileName = decoded(location.pathname.split("/").pop());
+
 	// Source → <main>. Pure in the sense that matters: touches nothing
 	// outside the element it returns, so the first paint and every refresh
 	// go through the same path and cannot drift apart.
@@ -370,6 +385,13 @@
 				if (!first) return null;
 				return window.jsonRender.renderError(source, String(error.message || error), { jsonl: JSONL });
 			}
+		}
+		if (CODE) {
+			return window.codeFile.render(source, {
+				language: LANGUAGE,
+				name: fileName,
+				icons: { copy: COPY_ICON, done: DONE_ICON },
+			});
 		}
 		// Render into a <template> first: its content is inert, so nothing
 		// loads while parsing. Assigning the HTML straight to a live (or even
@@ -991,7 +1013,7 @@
 		const h1 = [...main.querySelectorAll("h1")].find((h) => !h.closest(".output"));
 		document.title = h1
 			? h1.textContent
-			: decodeURIComponent(location.pathname.split("/").pop());
+			: fileName;
 
 		// Scroll before the rail is built: its first spy() reads heading
 		// positions, which only mean something once <main> is attached and
@@ -1035,6 +1057,7 @@
 		if (toc) document.body.appendChild(toc);
 		// Outside <main>, so replaceChildren above took it; back it goes.
 		if (themeButton) document.body.appendChild(themeButton);
+		if (folderLink) document.body.appendChild(folderLink);
 		if (NOTEBOOK) pinHeaders(main, signal);
 		// Click a shrunken image to see it at its own size (image-viewer.js).
 		// Once <main> is attached: whether an image is shrunken is a layout
@@ -1495,6 +1518,23 @@
 		open(false);
 	}
 
+	// The way to the file's folder (folder.js), in the window's top left
+	// corner, for a file opened from the editor, where Back leads nowhere.
+	// Not on an email draft, whose page is only the email.
+	const folderLink = EMAIL ? null : document.createElement("a");
+	if (folderLink) {
+		const folder = location.pathname.split("/").slice(-2)[0];
+		folderLink.className = "folder-link";
+		folderLink.href = new URL("./", location.href).href;
+		folderLink.title = "Open the folder";
+		folderLink.innerHTML =
+			'<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" ' +
+			'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.75 3.5 5.25 8l4.5 4.5"/></svg>';
+		const label = document.createElement("span");
+		label.textContent = decoded(folder) || "/";
+		folderLink.appendChild(label);
+	}
+
 	mount(initial);
 
 	const viewport = document.createElement("meta");
@@ -1553,10 +1593,10 @@
 	// Once a second for the files this was written for, which are kilobytes.
 	// A data file can be a hundred megabytes, and re-reading that every
 	// second is a disk and a string compare that never sleeps — so in data
-	// mode only, the interval grows one second per two megabytes, to ten
+	// and code mode only, the interval grows one second per two megabytes, to ten
 	// at most. The other modes keep their second whatever the size.
 	const interval = () =>
-		DATA ? Math.min(10000, 1000 + Math.floor(last.length / 2e6) * 1000) : 1000;
+		DATA || CODE ? Math.min(10000, 1000 + Math.floor(last.length / 2e6) * 1000) : 1000;
 	const schedule = () => {
 		if (!stopped && !timer) timer = setTimeout(tick, interval());
 	};

@@ -390,7 +390,105 @@ const grow = (width, rail) => ({
 	},
 });
 
+const CODE = { scripts: ["theme.js", "highlight.min.js", "code-types.js", "code-file.js", "content.js"], css: ["theme.css", "code-file.css"] };
 const cases = {
+	// A source file: coloured, numbered, never run as markup, copied as
+	// written, and redrawn when it changes.
+	code: {
+		...CODE,
+		path: "/work/my%20project/100%25%20a.py",
+		source: 'import os\n\ndef f():\n\treturn "<img src=x onerror=alert(1)>"  # ' + "long ".repeat(80) + "\n",
+		sendMessage: `(m) => Promise.resolve(m.type === "read" && window.__edited ? "x = 2\\n" : null)`,
+		probe: `async () => {
+			const q = (s) => document.querySelector(s);
+			const pre = q(".code-file pre");
+			const folder = q("a.folder-link");
+			const out = {
+				title: document.title, heading: q("h1").textContent, numbers: q(".code-lines").textContent,
+				code: q("pre code").textContent, keyword: q(".hljs-keyword").textContent, imgs: document.images.length,
+				folder: [folder.textContent, new URL(folder.href).pathname],
+				scrolls: pre.scrollWidth > pre.clientWidth, pageScrolls: document.documentElement.scrollWidth > innerWidth,
+				aligned: Math.abs(q(".code-lines").getBoundingClientRect().height - q("pre code").getBoundingClientRect().height),
+				picker: !!q(".theme-toggle"),
+			};
+			pre.scrollLeft = 200;
+			out.gutterStays = Math.round(q(".code-lines").getBoundingClientRect().left - pre.getBoundingClientRect().left);
+			q("button.copy").click();
+			await new Promise((r) => setTimeout(r, 50));
+			out.copied = window.__clip[0].text;
+			const all = document.createRange(); all.selectNodeContents(pre);
+			getSelection().removeAllRanges(); getSelection().addRange(all);
+			out.selected = getSelection().toString();
+			window.__edited = true;
+			await new Promise((r) => setTimeout(r, 1300));
+			out.after = [q("pre code").textContent, q(".code-lines").textContent, document.querySelectorAll(".folder-link").length];
+			return out;
+		}`,
+		check: (out) => {
+			assert.deepEqual(out.errors, []);
+			assert.equal(out.title, "100% a.py");
+			assert.equal(out.heading, "100% a.py");
+			assert.equal(out.numbers, "1\n2\n3\n4", "the last newline starts no line");
+			assert.ok(out.code.includes("<img src=x"), "markup in the source is text");
+			assert.equal(out.imgs, 0);
+			assert.equal(out.keyword, "import");
+			assert.deepEqual(out.folder, ["my project", "/work/my%20project/"]);
+			assert.ok(out.scrolls && !out.pageScrolls, "a long line scrolls in the panel, not the page");
+			assert.ok(out.aligned < 1, `numbers and code are the same height, off by ${out.aligned}`);
+			assert.equal(out.gutterStays, 0, "the numbers stay while the code scrolls");
+			assert.ok(out.picker);
+			assert.ok(out.copied.startsWith("import os\n\ndef") && out.copied.endsWith("\n"), "copied as written");
+			assert.ok(out.selected.startsWith("import os"), "a selection leaves the numbers out");
+			assert.deepEqual(out.after, ["x = 2", "1", 1]);
+		},
+	},
+	codeText: {
+		...CODE,
+		path: "/work/notes.txt",
+		source: "prose ".repeat(300),
+		probe: `async () => {
+			const pre = document.querySelector("pre");
+			return { numbers: !!document.querySelector(".code-lines"), fits: pre.scrollWidth <= pre.clientWidth };
+		}`,
+		check: (out) => {
+			assert.deepEqual(out.errors, []);
+			assert.deepEqual([out.numbers, out.fits], [false, true], "prose wraps, with no numbers");
+		},
+	},
+	codeEmpty: {
+		...CODE,
+		path: "/work/__init__.py",
+		source: "",
+		probe: `async () => ({ text: document.querySelector("main").textContent, link: !!document.querySelector(".folder-link") })`,
+		check: (out) => {
+			assert.deepEqual(out.errors, []);
+			assert.deepEqual([out.text, out.link], ["__init__.pyThis file is empty.", true]);
+		},
+	},
+	// The three copies of the list: code-types.js, the manifest, Sublime.
+	codeTypes: {
+		unit: () => {
+			const context = createContext({});
+			context.self = context;
+			runInContext(readFileSync(join(ROOT, "code-types.js"), "utf8"), context);
+			return context.codeTypes;
+		},
+		check: ({ EXTENSIONS, NAMES, language }) => {
+			const extensions = Object.keys(EXTENSIONS), names = Object.keys(NAMES);
+			const globs = [...extensions.map((e) => "*." + e), ...names.map((n) => "*/" + n)].sort();
+			const entries = JSON.parse(readFileSync(join(ROOT, "manifest.json"), "utf8")).content_scripts.filter((e) => e.include_globs.includes("*.py"));
+			assert.equal(entries.length, 2, "theme.js, then the renderer");
+			for (const entry of entries) assert.deepEqual([...entry.include_globs].sort(), globs);
+			assert.deepEqual(entries[1].js, CODE.scripts.slice(1));
+			const plugin = readFileSync(join(ROOT, "../../sublime-packages/User/side_bar_extras.py"), "utf8");
+			const listed = (name) => [...new RegExp(`${name} = \\(([^)]*)\\)`).exec(plugin)[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]).sort();
+			assert.deepEqual(listed("CODE_EXTENSIONS"), extensions.map((e) => "." + e).sort());
+			assert.deepEqual(listed("CODE_NAMES"), [...names].sort());
+			assert.equal(language("/a/x.py"), "python");
+			assert.equal(language("/a/Dockerfile"), "");
+			for (const path of ["/a/x.md", "/a/x.html", "/a/x.yaml", "/a/py", "/a.py/", "/a/x.constructor", "/a/toString"]) assert.equal(language(path), null, path);
+		},
+	},
 	// The tree and the name search of a folder, against a worker stub that
 	// answers for the folders below. "loop" lists as the folder itself, as a
 	// link to a parent does.

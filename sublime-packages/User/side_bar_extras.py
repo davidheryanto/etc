@@ -274,6 +274,24 @@ class OpenInBrowserPathCommand(SideBarExtraCommand):
     # A folder counts too: the same extension turns Chrome's bare listing of
     # one into a tree with a search by file name.
     EXTENSIONS = (".html", ".htm", ".md", ".markdown", ".ipynb", ".json", ".jsonl", ".svg")
+    # Source files local-viewer shows with highlighting: its code-types.js, and
+    # its test/run.mjs fails when the two lists differ. Exact case, as there.
+    CODE_EXTENSIONS = (
+        ".py", ".pyi", ".sh", ".bash", ".zsh", ".js", ".mjs", ".cjs", ".jsx",
+        ".ts", ".mts", ".tsx", ".css", ".scss", ".less", ".toml", ".ini",
+        ".cfg", ".conf", ".lock", ".sql", ".graphql", ".tf", ".go", ".rs",
+        ".rb", ".php", ".pl", ".lua", ".r", ".R", ".java", ".kt", ".kts",
+        ".gradle", ".swift", ".c", ".h", ".cc", ".cpp", ".hpp", ".cs", ".diff",
+        ".patch", ".mk", ".txt",
+    )
+    CODE_NAMES = ("Makefile", "Dockerfile", ".gitignore", ".dockerignore", ".editorconfig")
+
+    def renders(self, path):
+        return (
+            path.lower().endswith(self.EXTENSIONS)
+            or path.endswith(self.CODE_EXTENSIONS)
+            or os.path.basename(path) in self.CODE_NAMES
+        )
 
     def is_visible(self, paths=[], group=-1, index=-1):
         # isfile keeps an already-deleted file from showing an entry that
@@ -281,7 +299,7 @@ class OpenInBrowserPathCommand(SideBarExtraCommand):
         selected = self.resolve(paths, group, index)
         return bool(selected) and all(
             os.path.isdir(path)
-            or (path.lower().endswith(self.EXTENSIONS) and os.path.isfile(path))
+            or (self.renders(path) and os.path.isfile(path))
             for path in selected
         )
 

@@ -7,7 +7,7 @@
 // one-off hold at start-up below — so Chrome is free to unload it between
 // reads and the content script's loop is the only clock. The URL is taken from the sender, which Chrome fills in from
 // the tab and a message cannot forge; a read's message carries no URL at
-// all, and a folder request's path is held to the sender's own folder. Anything that isn't a tab showing a markdown file:// URL gets null,
+// all, and a folder request's path is held to the sender's own folder. Anything that isn't a tab showing a supported file:// URL gets null,
 // as does a file that cannot be read (mid-save, deleted), and the content
 // script keeps its last good render.
 
@@ -42,7 +42,7 @@ const tabs = new Map(); // "tabId url" → { lastRead, lastOk, failing }
 
 const seconds = (ms) => (ms / 1000).toFixed(1) + " s";
 
-importScripts("marks-store.js", "listing.js");
+importScripts("marks-store.js", "listing.js", "code-types.js");
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 	if (!message || !sender.tab || !sender.url) return;
@@ -51,7 +51,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 	if (message.type === "list") return list(message.path, sender, sendResponse);
 	if (message.type !== "read") return;
 	const url = sender.url.split("#")[0];
-	if (!/^file:\/\/\/.*\.(md|markdown|ipynb|json|jsonl)$/i.test(url)) {
+	if (!/^file:\/\/\//.test(url) || !(/\.(md|markdown|ipynb|json|jsonl)$/i.test(url) || self.codeTypes.language(url) !== null)) {
 		sendResponse(null);
 		return;
 	}

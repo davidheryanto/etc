@@ -7,6 +7,7 @@ browser. It supports:
 - Jupyter notebooks (`.ipynb`)
 - JSON (`.json`)
 - JSON Lines (`.jsonl`)
+- Source code and plain text, such as `.py`, `.sh`, `.toml`, `.ts` and `.sql`
 - Email drafts (`.email.md`)
 - [Folders](#folders), as a tree with a search by file name
 
@@ -313,11 +314,28 @@ box, and Esc clears it.
   folders are read first. Coming back to the tab reads them again.
 - A link to a parent folder is not followed round in circles.
 - It searches names, not contents.
-- A file the extension does not render opens however Chrome shows it. Chrome
-  downloads some text types, `.yaml`, `.yml` and `.csv` among them, instead of
+- A file the extension does not render opens however Chrome shows it, such as a
+  PDF in Chrome's own viewer. Chrome downloads some text types, `.yaml`, `.yml` and `.csv` among them, instead of
   showing them.
 - The page follows the [light or dark](#light-and-dark) choice but has no button
   to change it.
+
+Every page but an email draft has a link in its top left corner to the folder
+the file is in.
+
+## Source code
+
+Source files open with line numbers and GitHub's syntax colours, and update as
+the file changes. A long line scrolls inside the panel while the numbers stay in
+place. Selecting or copying gives the code without the numbers. `.txt` files
+open without numbers, and their long lines wrap.
+
+`code-types.js` lists the types and their languages. A type highlight.js's
+common build has no language for, such as `.tf`, is numbered but not coloured,
+and so is a file over 500,000 characters. To add a type, add it there, to both
+entries in `manifest.json` and to `sublime-packages/User/side_bar_extras.py`; a
+test fails if the three differ. Chrome must show the type as text, which was
+checked on macOS for every type listed; Linux may treat some differently.
 
 ## Light and dark
 
@@ -481,7 +499,7 @@ CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" node test/
 Run the real extension in a visible Chromium window:
 
 ```sh
-node test/e2e.mjs            # rendering, live updates, scroll-spy, diagrams, folders
+node test/e2e.mjs            # rendering, live updates, scroll-spy, diagrams, folders, code
 node test/e2e.mjs coldstart  # also restart the background worker; about 1 minute
 ```
 
@@ -511,6 +529,9 @@ background-worker behavior, and live updates.
 | `image-viewer.js` | Opens a shrunken image at its natural size on click, with its caption, and steps through the images beside it. Shared with the HTML exporter. |
 | `code-wrap.js` | Adds the button that wraps long lines in every code block on the page. Shared with the HTML exporter. |
 | `mermaid.js` | Draws `mermaid` fences as diagrams. Shared with the HTML exporter. |
+| `code-file.js` | Draws a source file: name, line numbers, colours and copy button. |
+| `code-file.css` | Source file styles. |
+| `code-types.js` | Which files open as code, and in what language; shared by `content.js` and `worker.js`. |
 | `folder.js` | Shows a folder as a tree and finds files by name below it. |
 | `folder.css` | Folder page styles. |
 | `listing.js` | Reads Chrome's folder listing as data, and decides which folders a page may ask for; shared by `folder.js` and `worker.js`. |

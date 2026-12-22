@@ -399,6 +399,16 @@ try {
 	await cdp.eval(folder, "history.back()");
 	await until("search lost on Back", "document.querySelector('.folder-search')?.value === 'target' && document.querySelectorAll('.folder-list a').length === 1");
 	log("folder", "opened, searched, and restored on Back");
+	// A source file, and the link from it to its folder.
+	const script = join(project, "tool.py");
+	writeFileSync(script, "a = 1\n");
+	await cdp.send("Page.navigate", { url: "file://" + encodeURI(script) }, folder);
+	await until("source file not drawn", "document.querySelector('.code-file code')?.textContent === 'a = 1'");
+	writeFileSync(script, "b = 2\n");
+	await until("source file not refreshed", "document.querySelector('.code-file code')?.textContent === 'b = 2'");
+	await cdp.eval(folder, "document.querySelector('.folder-link').click()");
+	await until("folder link", "document.querySelector('.folder h1')?.textContent === 'a project'");
+	log("code", "drawn, refreshed, and back to its folder");
 	// A local web page whose address only ends in a slash is not a folder.
 	writeFileSync(join(work, "app.html"), "<p>app</p>");
 	for (const end of ["#/", "?p=/"]) {

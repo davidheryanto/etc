@@ -63,8 +63,8 @@ under two rules:
 
 The groups, top to bottom:
 
-1. **Openers** — **Open in Browser** (folders, and HTML/Markdown/Notebook/JSON/SVG —
-   folders, `.md`, `.ipynb`, `.json` and `.jsonl` render via `chrome-extensions/local-viewer/`) and **Open in Default
+1. **Openers** — **Open in Browser** (folders, source code, and HTML/Markdown/Notebook/JSON/SVG —
+   folders, code, `.md`, `.ipynb`, `.json` and `.jsonl` render via `chrome-extensions/local-viewer/`) and **Open in Default
    Application** (any file, those included, so on a renderable one both entries
    draw).
    Browser goes first so that whichever entry is right for what you clicked
@@ -317,6 +317,11 @@ other side of the line, because a browser showed them no better than the
 editor; they crossed it when `chrome-extensions/local-viewer/` learned to
 render them as a collapsible tree with an outline of the top-level keys — which
 for a large file is exactly what the editor's flat text cannot give.
+
+Source code is the exception to that test: the editor shows it just as well. It
+is there for reading, in the same place and the same look as the documents
+beside it. `CODE_EXTENSIONS` and `CODE_NAMES` copy `local-viewer`'s
+`code-types.js`, whose tests fail when the lists differ.
 
 ### Why it resolves the browser itself
 
