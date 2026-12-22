@@ -38,6 +38,7 @@ PATH, prompt, completions and startup profiling: [zsh.md](zsh.md).
 - Terminal: [ghostty.md](ghostty.md#install-on-macos-the-official-dmg)
 - Sublime Text and Merge, including the `subl` and `smerge` symlinks: [sublime.md](sublime.md#getting-subl-and-smerge-on-path)
 - VS Code: [vs-code.md](vs-code.md)
+- JetBrains IDEs: free `⇧⌘A` (Find Action) from Terminal's man page search: [jetbrains.md](jetbrains.md#free-a-find-action-from-macos)
 - Fonts: [fonts.md](fonts.md)
 
 ### Homebrew for small CLIs

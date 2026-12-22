@@ -64,6 +64,26 @@ with a keyboard) next to the Keymap search box.
 I left the other VS Code / Sublime shortcuts out because PyCharm already uses their keys:
 `⌘U` is Go to Super Method and `⌘K` is Commit.
 
+### Free `⇧⌘A` (Find Action) from macOS
+
+Find Action runs any action by name, e.g. `rename`. On macOS, `⇧⌘A` can open a Terminal
+window with man page results instead, because Terminal's "Search man Page Index in
+Terminal" service uses the same shortcut.
+
+To turn the service off, go to **System Settings** → **Keyboard** → **Keyboard
+Shortcuts…** → **Services** → **Text** and uncheck it. Or from a script (the setting is
+undocumented by Apple):
+
+```bash
+defaults write pbs NSServicesStatus -dict-add \
+  '"com.apple.Terminal - Search man Page Index in Terminal - searchManPages"' \
+  '{ enabled_context_menu = 0; enabled_services_menu = 0; presentation_modes = { ContextMenu = 0; ServicesMenu = 0; }; }'
+/System/Library/CoreServices/pbs -flush
+```
+
+Then restart the IDE; if Terminal still opens, log out and back in. To undo, check the
+box again.
+
 ### Code folding
 
 | Action | Shortcut |
