@@ -39,6 +39,29 @@ The shortcut above is stored as:
 Close PyCharm before editing these files by hand: it writes its settings back on exit.
 More on the settings folder: [jetbrains.md](jetbrains.md#settings-are-xml-files).
 
+## Brackets
+
+### Avoid `))` when closing a bracket by hand
+
+On trial since 2026-12-22: **Settings → Editor → General → Smart Keys** → tick **Insert paired
+brackets**. `(` then inserts `()`, and typing `)` steps over the existing `)` instead of adding
+a second one. So `def set(self, key):` typed in full inside a class ends with a single `)`.
+
+With it off, PyCharm still adds a `)` in some places, such as after `def set(` in a class, and
+closing by hand leaves `))`.
+
+The same from a script. Quit PyCharm first, since it writes its settings back on exit. This
+flips an existing entry; if `grep` prints nothing, there is none and PyCharm uses its default,
+which is on.
+
+```bash
+f=~/Library/Application\ Support/JetBrains/PyCharm2026.3/options/editor.xml
+sed -i.bak '/"AUTOINSERT_PAIR_BRACKET"/s/value="false"/value="true"/' "$f"
+grep AUTOINSERT_PAIR_BRACKET "$f"
+```
+
+To go back, swap `true` and `false` in the `sed` line.
+
 ## Completion
 
 ### Stop completion from adding `()` after a function name
