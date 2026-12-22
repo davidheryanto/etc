@@ -271,14 +271,17 @@ class OpenInBrowserPathCommand(SideBarExtraCommand):
     # shows the raw source -- for .ipynb, a wall of JSON, which is also all
     # Sublime shows. .svg needs no extension -- Sublime only ever shows its
     # XML source.
+    # A folder counts too: the same extension turns Chrome's bare listing of
+    # one into a tree with a search by file name.
     EXTENSIONS = (".html", ".htm", ".md", ".markdown", ".ipynb", ".json", ".jsonl", ".svg")
 
     def is_visible(self, paths=[], group=-1, index=-1):
-        # isfile keeps a directory named docs.html, or an already-deleted
-        # file, from showing an entry that would silently do nothing.
+        # isfile keeps an already-deleted file from showing an entry that
+        # would silently do nothing.
         selected = self.resolve(paths, group, index)
         return bool(selected) and all(
-            path.lower().endswith(self.EXTENSIONS) and os.path.isfile(path)
+            os.path.isdir(path)
+            or (path.lower().endswith(self.EXTENSIONS) and os.path.isfile(path))
             for path in selected
         )
 
@@ -286,7 +289,7 @@ class OpenInBrowserPathCommand(SideBarExtraCommand):
         # Re-checked here: the menu snapshot can go stale between draw and
         # click.
         selected = [
-            path for path in self.resolve(paths, group, index) if os.path.isfile(path)
+            path for path in self.resolve(paths, group, index) if os.path.exists(path)
         ]
         if selected:
             # Off the UI thread: `open` and friends block until the browser

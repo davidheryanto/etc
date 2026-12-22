@@ -63,8 +63,8 @@ under two rules:
 
 The groups, top to bottom:
 
-1. **Openers** — **Open in Browser** (HTML/Markdown/Notebook/JSON/SVG — `.md`,
-   `.ipynb`, `.json` and `.jsonl` render via `chrome-extensions/local-viewer/`) and **Open in Default
+1. **Openers** — **Open in Browser** (folders, and HTML/Markdown/Notebook/JSON/SVG —
+   folders, `.md`, `.ipynb`, `.json` and `.jsonl` render via `chrome-extensions/local-viewer/`) and **Open in Default
    Application** (any file, those included, so on a renderable one both entries
    draw).
    Browser goes first so that whichever entry is right for what you clicked
@@ -73,11 +73,10 @@ The groups, top to bottom:
    matters here because on a `.md` the OS opener is the useless one —
    LaunchServices hands `.md` back to Sublime, which is the bug
    [Open in Browser from the side bar](#open-in-browser-from-the-side-bar)
-   exists to route around. Neither draws on a folder, so promoting them above
-   copy leaves the folder menus untouched.
+   exists to route around. On a folder only Browser draws, alone on row 1.
 2. **Copy** — the most-used group here, and the only one that draws for every
-   selection. Row 1 on folders, rows 2–3 on files. Slot one on files costs it
-   a fixed position, which is the one real trade in this ordering.
+   selection. It starts on row 2 or 3, below the openers; giving them slot one
+   costs it a fixed position, which is the one real trade in this ordering.
 3. **Project** — **Remove Folder from Project** and **Remove Other Folders
    from Project**: frequent, and the only entries here that leave the files
    themselves alone. Neither is declared in this menu file; both merge in
@@ -294,9 +293,10 @@ The built-in `open_in_browser` is a `TextCommand`: it acts on the active
 view, so it can only live in the view's context menu — the side bar and the
 tab menu hand selected paths (or a tab position) to `WindowCommand`s.
 `open_in_browser_path` is that counterpart, shown only when every selected
-path is an existing *file* with a renderable extension, plus an `isfile`
-check so a directory named `docs.html` or an already-deleted file doesn't
-show an entry that would silently do nothing. One deliberate difference: the
+path is a folder or an existing file with a renderable extension, so an
+already-deleted file doesn't show an entry that would silently do nothing.
+A folder opens as `chrome-extensions/local-viewer/`'s folder page: a tree with
+a search by file name. One deliberate difference: the
 URL is built with `Path.as_uri()`, which percent-encodes spaces and `#`,
 where the built-in's bare `"file://" + path` concatenation hands the browser
 a broken URL.
