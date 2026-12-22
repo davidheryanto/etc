@@ -2,7 +2,7 @@
 	"manifest_version": 3,
 	"name": "Local Viewer",
 	"version": "3.22.0",
-	"description": "Renders local .md, .ipynb, .json and .jsonl files as clean HTML and re-renders them as they change; *.email.md render plain and copy as clean email HTML. Light and dark. Runs only on file:// URLs; no network, and stores only your theme choice and the highlights and notes you make.",
+	"description": "Renders local .md, .ipynb, .json and .jsonl files as clean HTML and re-renders them as they change; folders open as a searchable tree; *.email.md render plain and copy as clean email HTML. Light and dark. Runs only on file:// URLs; no network, and stores only your theme choice and the highlights and notes you make.",
 	"homepage_url": "https://github.com/davidheryanto/etc/tree/main/chrome-extensions/local-viewer",
 	"icons": {
 		"16": "icons/16.png",
@@ -21,6 +21,43 @@
 		"service_worker": "worker.js"
 	},
 	"content_scripts": [
+		{
+			"matches": [
+				"file:///*"
+			],
+			"include_globs": [
+				"*/"
+			],
+			"exclude_globs": [
+				"*#*",
+				"*\\?*"
+			],
+			"js": [
+				"theme.js"
+			],
+			"run_at": "document_start"
+		},
+		{
+			"matches": [
+				"file:///*"
+			],
+			"include_globs": [
+				"*/"
+			],
+			"exclude_globs": [
+				"*#*",
+				"*\\?*"
+			],
+			"js": [
+				"listing.js",
+				"folder.js"
+			],
+			"css": [
+				"theme.css",
+				"folder.css"
+			],
+			"run_at": "document_end"
+		},
 		{
 			"matches": [
 				"file:///*"

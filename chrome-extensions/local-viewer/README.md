@@ -8,6 +8,7 @@ browser. It supports:
 - JSON (`.json`)
 - JSON Lines (`.jsonl`)
 - Email drafts (`.email.md`)
+- [Folders](#folders), as a tree with a search by file name
 
 It reads files directly from `file://` URLs. It does not need a server or send
 file contents anywhere. When a file changes, the open page updates without a
@@ -24,7 +25,8 @@ full reload and keeps its scroll position.
 Then open any supported local file in Chrome.
 
 The Sublime Text side-bar command **Open in Browser**, defined in
-`sublime-packages/User/side_bar_extras.py`, supports the same file types.
+`sublime-packages/User/side_bar_extras.py`, supports folders and the same file
+types, and `.html` and `.svg`, which Chrome shows by itself.
 
 ## Markdown
 
@@ -290,6 +292,33 @@ original JSON Lines format.
 
 The data viewer has no filter-only mode.
 
+## Folders
+
+A folder opens as a tree in place of Chrome's bare listing. Clicking a
+subfolder opens it in place, and Cmd-click (Ctrl-click elsewhere) opens it in a
+tab of its own. The parent folders above the title are links. A file opens in
+the same tab, and Back returns to the folder with the same subfolders open and
+the same search.
+
+The search box has the focus from the start. It finds files by name in every
+folder below, and each word may match anywhere in the path: `deep target`
+finds `deep/Target.md`. Enter opens the first result. The arrow keys move
+through the list, right and left open and close a folder, `/` returns to the
+box, and Esc clears it.
+
+- `.git`, `.venv`, `venv`, `node_modules` and `__pycache__` are in the tree, in
+  gray, but not searched. `.DS_Store` is never shown.
+- The folders below are read only when one is opened or a search starts. A
+  search stops at 20,000 files or 5,000 folders and says so; the nearest
+  folders are read first. Coming back to the tab reads them again.
+- A link to a parent folder is not followed round in circles.
+- It searches names, not contents.
+- A file the extension does not render opens however Chrome shows it. Chrome
+  downloads some text types, `.yaml`, `.yml` and `.csv` among them, instead of
+  showing them.
+- The page follows the [light or dark](#light-and-dark) choice but has no button
+  to change it.
+
 ## Light and dark
 
 Markdown, notebooks and the data viewer follow the system's light or dark
@@ -452,7 +481,7 @@ CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" node test/
 Run the real extension in a visible Chromium window:
 
 ```sh
-node test/e2e.mjs            # rendering, live updates, scroll-spy, diagrams
+node test/e2e.mjs            # rendering, live updates, scroll-spy, diagrams, folders
 node test/e2e.mjs coldstart  # also restart the background worker; about 1 minute
 ```
 
@@ -482,7 +511,10 @@ background-worker behavior, and live updates.
 | `image-viewer.js` | Opens a shrunken image at its natural size on click, with its caption, and steps through the images beside it. Shared with the HTML exporter. |
 | `code-wrap.js` | Adds the button that wraps long lines in every code block on the page. Shared with the HTML exporter. |
 | `mermaid.js` | Draws `mermaid` fences as diagrams. Shared with the HTML exporter. |
-| `worker.js` | Reads the current tab's local file when asked by `content.js`, adds Mermaid to a page with a diagram, and writes a document's highlights, one change at a time per file. |
+| `folder.js` | Shows a folder as a tree and finds files by name below it. |
+| `folder.css` | Folder page styles. |
+| `listing.js` | Reads Chrome's folder listing as data, and decides which folders a page may ask for; shared by `folder.js` and `worker.js`. |
+| `worker.js` | Reads the current tab's local file when asked by `content.js`, lists folders for `folder.js`, adds Mermaid to a page with a diagram, and writes a document's highlights, one change at a time per file. |
 | `notebook.js` | Renders notebooks and safely inserts notebook output. Shared with the HTML exporter. |
 | `notebook.css` | Notebook layout and styles. |
 | `json.js` | Builds the JSON tree, search, summaries, copy actions, and refresh state. |
@@ -552,7 +584,7 @@ The extension is designed to open files that may not be trusted.
   never fetched.
 - JSON values are inserted as text, so HTML inside a JSON string cannot run.
 - The background worker reads only the supported local file shown in the tab
-  that requested it, and adds Mermaid only to a Markdown or notebook tab that
+  that requested it, lists only folders at or below the one a tab shows, and adds Mermaid only to a Markdown or notebook tab that
   asks for it.
 
 Notebook output needs stricter handling because a notebook can contain saved

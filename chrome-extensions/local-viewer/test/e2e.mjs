@@ -17,7 +17,7 @@
 // (what the card's "Errors" button shows) is switched on and read back — so
 // a worker error that the content script swallows still fails the run.
 
-import { writeFileSync, readFileSync, mkdtempSync, rmSync, readdirSync, existsSync, copyFileSync } from "node:fs";
+import { writeFileSync, readFileSync, mkdtempSync, rmSync, readdirSync, existsSync, copyFileSync, mkdirSync, symlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpdir, homedir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -110,7 +110,12 @@ try {
 	cdp.on((m) => {
 		if (m.method === "Target.attachedToTarget") {
 			const { sessionId, targetInfo, waitingForDebugger } = m.params;
-			if (targetInfo.type !== "service_worker" || !targetInfo.url.includes(ID)) return;
+			if (targetInfo.type !== "service_worker" || !targetInfo.url.includes(ID)) {
+				// A tab that changes process as it follows a link is paused
+				// here too, and would never load its new page.
+				if (waitingForDebugger) cdp.send("Runtime.runIfWaitingForDebugger", {}, sessionId).catch(() => {});
+				return;
+			}
 			workers.set(sessionId, targetInfo);
 			starts++;
 			log("worker started");
@@ -196,7 +201,7 @@ try {
 		sf: document.documentElement.hasAttribute("data-sf"),
 	}))`));
 	assert.ok(inter.loaded.includes("normal"), `bundled Inter did not load: ${JSON.stringify(inter)}`);
-	assert.equal(inter.sf, false, "no SF Pro on Linux");
+	assert.equal(inter.sf, process.platform === "darwin", "SF Pro on a Mac only");
 	log("fonts", `Inter loaded (${inter.loaded.join(", ")})`);
 	const lit = await cdp.eval(md, `(async () => {
 		// The summary just scrolled off the top: the heading inside sits
@@ -370,6 +375,39 @@ try {
 	const exportDrawn = await drawnIn(exportedDiagrams, 10000);
 	if (exportDrawn === null) failures.push("diagrams: the export did not draw them within 10 s");
 	log("export diagrams", exportDrawn === null ? "NOT drawn" : `drawn in ${exportDrawn} ms`);
+
+	// A folder, through Chrome's own listing and the real worker: the tree,
+	// the search with a link back to a parent, and Back from a file.
+	const project = join(work, "a project");
+	mkdirSync(join(project, "sub #1", "deep"), { recursive: true });
+	writeFileSync(join(project, "sub #1", "deep", "100% target.md"), "# Target\n");
+	symlinkSync(project, join(project, "sub #1", "loop"));
+	const { targetId: folderTarget } = await cdp.send("Target.createTarget", { url: "file://" + encodeURI(project) });
+	const folder = await cdp.attach(folderTarget);
+	const until = async (label, expression) => {
+		for (const t0 = Date.now(); Date.now() - t0 < 8000; await sleep(100)) if (await cdp.eval(folder, expression).catch(() => false)) return;
+		failures.push(`folder: ${label}; the page shows ${JSON.stringify(await text2())}`);
+	};
+	const text2 = () => cdp.eval(folder, "location.href + ' ' + document.body.innerText").catch(String);
+	await until("not taken over", "document.querySelectorAll('.folder-list a').length === 1");
+	await cdp.eval(folder, "document.querySelector('.folder-list a').click()");
+	await until("subfolder not opened", "document.querySelectorAll('.folder-list a').length === 3");
+	await cdp.eval(folder, "(() => { const s = document.querySelector('.folder-search'); s.value = 'target'; s.dispatchEvent(new Event('input')); })()");
+	await until("deep file not found, once", "document.querySelector('.folder-status').textContent === '1 file'");
+	await cdp.eval(folder, "document.querySelector('.folder-list a').click()");
+	await until("found file not opened", "document.querySelector('main.prose h1')?.textContent === 'Target'");
+	await cdp.eval(folder, "history.back()");
+	await until("search lost on Back", "document.querySelector('.folder-search')?.value === 'target' && document.querySelectorAll('.folder-list a').length === 1");
+	log("folder", "opened, searched, and restored on Back");
+	// A local web page whose address only ends in a slash is not a folder.
+	writeFileSync(join(work, "app.html"), "<p>app</p>");
+	for (const end of ["#/", "?p=/"]) {
+		const { targetId } = await cdp.send("Target.createTarget", { url: "file://" + join(work, "app.html") + end });
+		const session = await cdp.attach(targetId);
+		await sleep(500);
+		const margin = await cdp.eval(session, "getComputedStyle(document.body).paddingTop");
+		if (margin !== "0px") failures.push(`folder: app.html${end} was given the viewer's styles`);
+	}
 
 	if (CASE === "coldstart") {
 		// Hide the tab so it stops polling, let the worker idle out (~30 s),

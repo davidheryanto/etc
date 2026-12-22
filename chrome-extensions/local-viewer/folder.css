@@ -1,0 +1,159 @@
+/* A folder's page (folder.js), on theme.css's colours and type. */
+.folder {
+	max-width: 860px;
+	margin: 0 auto;
+	font-size: 15px;
+}
+
+.folder a {
+	color: inherit;
+	text-decoration: none;
+}
+
+.folder-crumbs {
+	margin-bottom: 6px;
+	color: var(--muted);
+	font-size: 13px;
+	overflow-wrap: anywhere;
+}
+
+.folder-crumbs a:hover {
+	color: var(--link);
+}
+
+.folder-crumbs span {
+	margin: 0 5px;
+}
+
+.folder h1 {
+	font-size: 28px;
+	overflow-wrap: anywhere;
+}
+
+.folder-search {
+	width: 100%;
+	padding: 10px 14px;
+	border: 1px solid var(--rule);
+	border-radius: 10px;
+	background: var(--canvas);
+	color: var(--ink);
+	font: 400 15px/1.4 var(--sans);
+	letter-spacing: inherit;
+}
+
+.folder-search:focus {
+	border-color: var(--link);
+	outline: 1px solid var(--link);
+}
+
+.folder-status {
+	min-height: 18px;
+	margin: 6px 14px;
+	color: var(--muted);
+	font-size: 13px;
+	line-height: 18px;
+}
+
+.folder-list ul {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.folder-list li {
+	margin: 0;
+}
+
+.folder-list ul ul,
+.folder-list li > .folder-note {
+	margin-left: 17px;
+	padding-left: 8px;
+	border-left: 1px solid var(--rule);
+}
+
+.folder-note {
+	margin: 0;
+	padding: 5px 10px;
+	color: var(--muted);
+}
+
+.folder-list a {
+	display: flex;
+	align-items: baseline;
+	gap: 12px;
+	padding: 5px 10px 5px 28px;
+	border-radius: 6px;
+}
+
+.folder-list a:hover {
+	background: var(--canvas);
+}
+
+.folder-list a:focus-visible {
+	background: var(--canvas);
+	outline: 2px solid var(--link);
+	outline-offset: -2px;
+}
+
+.folder-name {
+	overflow-wrap: anywhere;
+}
+
+.folder-dir {
+	position: relative;
+	color: var(--ink);
+	font-weight: 600;
+}
+
+.folder-dir::before {
+	content: "";
+	position: absolute;
+	top: 13px;
+	left: 11px;
+	width: 6px;
+	height: 6px;
+	border-right: 1.5px solid var(--muted);
+	border-bottom: 1.5px solid var(--muted);
+	transform: rotate(-45deg);
+}
+
+.folder-dir[aria-expanded="true"]::before {
+	transform: rotate(45deg);
+}
+
+.folder-list .folder-skipped {
+	color: var(--muted);
+	font-weight: 400;
+}
+
+.folder-size {
+	margin-left: auto;
+}
+
+.folder-size,
+.folder-list time {
+	flex: none;
+	color: var(--muted);
+	font-size: 13px;
+	font-variant-numeric: tabular-nums;
+}
+
+.folder-list time {
+	width: 92px;
+	text-align: right;
+}
+
+.folder-where {
+	margin-left: auto;
+	color: var(--muted);
+	font-size: 13px;
+	text-align: right;
+	overflow-wrap: anywhere;
+}
+
+@media (max-width: 600px) {
+	.folder-size,
+	.folder-list time {
+		display: none;
+	}
+}

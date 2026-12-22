@@ -1,12 +1,13 @@
 // The main job of this worker: read the markdown file a tab already has open
 // and hand the text back, so the content script can re-render without a
-// reload. The others are at the bottom: putting Mermaid into a tab that has a
-// diagram to draw, and writing a document's highlights. Nothing else lives
+// reload. The others are at the bottom: listing the folders below one a tab
+// shows, putting Mermaid into a tab that has a diagram to draw, and writing a
+// document's highlights. Nothing else lives
 // here — no stored state, and no timer but the
 // one-off hold at start-up below — so Chrome is free to unload it between
 // reads and the content script's loop is the only clock. The URL is taken from the sender, which Chrome fills in from
-// the tab and a message cannot forge; the message body carries no URL at
-// all. Anything that isn't a tab showing a markdown file:// URL gets null,
+// the tab and a message cannot forge; a read's message carries no URL at
+// all, and a folder request's path is held to the sender's own folder. Anything that isn't a tab showing a markdown file:// URL gets null,
 // as does a file that cannot be read (mid-save, deleted), and the content
 // script keeps its last good render.
 
@@ -41,12 +42,13 @@ const tabs = new Map(); // "tabId url" → { lastRead, lastOk, failing }
 
 const seconds = (ms) => (ms / 1000).toFixed(1) + " s";
 
-importScripts("marks-store.js");
+importScripts("marks-store.js", "listing.js");
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 	if (!message || !sender.tab || !sender.url) return;
 	if (message.type === "mermaid") return inject(sender, sendResponse);
 	if (message.type === "marks") return mark(message.op, sender, sendResponse);
+	if (message.type === "list") return list(message.path, sender, sendResponse);
 	if (message.type !== "read") return;
 	const url = sender.url.split("#")[0];
 	if (!/^file:\/\/\/.*\.(md|markdown|ipynb|json|jsonl)$/i.test(url)) {
@@ -93,6 +95,27 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 		);
 	return true;
 });
+
+// The rows of a folder at or below the one the sender's tab shows, for its
+// tree and its search (folder.js). The path is the one thing here a message
+// chooses, so listing.js checks it against the sender's own URL. A listing
+// comes back with status 0, so what it is is told from its text. null for a
+// folder that cannot be read.
+const list = (path, sender, sendResponse) => {
+	const url = self.folderListing.below(sender.url, path);
+	if (!url) {
+		sendResponse(null);
+		return;
+	}
+	ready
+		.then(() => fetch(url, { cache: "no-store" }))
+		.then((response) => response.text())
+		.then(
+			(text) => sendResponse(self.folderListing.parse(text)),
+			() => sendResponse(null),
+		);
+	return true;
+};
 
 // Mermaid's bundle, 5.5 MB, is no content script: a page with no diagram
 // would parse it for nothing. mermaid.js asks for it, and it goes into the

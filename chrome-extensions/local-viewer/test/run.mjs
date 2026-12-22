@@ -38,18 +38,20 @@ const TYPES = { ".js": "text/javascript", ".css": "text/css", ".html": "text/htm
 // render and returns what to assert on. `sendMessage` answers content.js's
 // messages to worker.js, whose types are recorded in `messages`; by default
 // every one gets null, which a read takes as "file unchanged".
+// `markup` replaces the <pre> for a page Chrome builds as HTML, a folder.
 // `theme` is <html data-theme>: light unless a case says otherwise, so no
 // colour here depends on the OS setting of the machine running it; null
 // leaves it to theme.js, which reads `stored` as chrome.storage.local.
-const page = ({ source, path, scripts, css, probe, sendMessage = "() => Promise.resolve(null)", theme = "light", stored = {} }) => `<!doctype html>
+const page = ({ source, markup, path, scripts, css, probe, sendMessage = "() => Promise.resolve(null)", theme = "light", stored = {} }) => `<!doctype html>
 <html${theme ? ` data-theme="${theme}"` : ""}>
 <meta charset="utf-8">
 ${css.map((f) => `<link rel="stylesheet" href="/${f}">`).join("\n")}
-<pre>${source.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</pre>
+${markup ?? `<pre>${source.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</pre>`}
 <script>
 history.replaceState(null, "", ${JSON.stringify(path)});
 window.__out = { errors: [], messages: [] };
 window.chrome = { runtime: { getURL: (p) => "/" + p, sendMessage: (m) => (window.__out.messages.push(m && m.type), (${sendMessage})(m)) } };
+window.__listing = ${JSON.stringify(markup || "").replace(/</g, "\\u003C")};
 window.__store = ${JSON.stringify(stored)};
 window.__storeListeners = [];
 window.chrome.storage = {
@@ -159,6 +161,15 @@ const MD = { scripts: ["markdown-it.min.js", "highlight.min.js", "details.js", "
 const EMAIL = { scripts: ["markdown-it.min.js", "comments.js", "frontmatter.js", "content.js"], css: ["email.css"] };
 const DATA = { scripts: ["json.js", "content.js"], css: ["theme.css", "json.css"] };
 const NB = { scripts: ["markdown-it.min.js", "highlight.min.js", "details.js", "anchors.js", "images.js", "links.js", "breaks.js", "tables.js", "comments.js", "notebook.js", "image-viewer.js", "mermaid.js", "content.js"], css: ["theme.css", "notebook.css"] };
+
+// A folder as Chrome lists it: rows of [name, url, is folder, size], each a
+// script calling the page's own addRow().
+const FOLDER = { scripts: ["theme.js", "listing.js", "folder.js"], css: ["theme.css", "folder.css"] };
+const chromeListing = (rows) =>
+	"<body><script>function start() {} function addRow() {}</script>\n" +
+	'<script>start("/work/project/");</script>\n' +
+	rows.map(([name, url, dir, size = "9 B"]) =>
+		`<script>addRow(${JSON.stringify(name).replace(/</g, "\\u003C")},${JSON.stringify(url)},${dir},9,"${size}",1797917142,"12/22/26, 1:25:42 PM");</script>`).join("\n");
 
 // The document the marks case highlights.
 const MARKS_SOURCE = [
@@ -380,6 +391,113 @@ const grow = (width, rail) => ({
 });
 
 const cases = {
+	// The tree and the name search of a folder, against a worker stub that
+	// answers for the folders below. "loop" lists as the folder itself, as a
+	// link to a parent does.
+	folder: {
+		...FOLDER,
+		path: "/work/my%20project/",
+		markup: chromeListing([
+			["b10.md", "b10.md", 0], ["b2.md", "b2.md", 0], [".DS_Store", ".DS_Store", 0],
+			['x"<img src=x>#.md', "x%22%3Cimg%20src=x%3E%23.md", 0], ["a:b.md", "a%3Ab.md", 0],
+			["sub dir#1", "sub%20dir%231", 1], ["loop", "loop", 1], ["node_modules", "node_modules", 1], ["locked", "locked", 1],
+		]),
+		sendMessage: `(m) => {
+			(window.__asked ||= []).push(m.path);
+			const f = (name, dir = false) => ({ name, url: encodeURIComponent(name) + (dir ? "/" : ""), dir, size: "9 B", modified: 1797917142 });
+			const own = window.folderListing.parse(window.__listing);
+			return Promise.resolve({
+				"./sub%20dir%231/": [f("deep", true), f("notes b2.txt")],
+				"./sub%20dir%231/deep/": [f("Target.md")],
+				"./loop/": own,
+				"./node_modules/": [f("b2.js")],
+			}[m.path] || null);
+		}`,
+		probe: `async () => {
+			const wait = () => new Promise((r) => setTimeout(r, 60));
+			const links = () => [...document.querySelectorAll(".folder-list a")];
+			const names = () => links().map((a) => a.querySelector(".folder-name").textContent);
+			const search = document.querySelector(".folder-search");
+			const type = async (q) => { search.value = q; search.dispatchEvent(new Event("input")); await wait(); await wait(); };
+			const key = async (k) => { document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true })); await wait(); };
+			const status = () => document.querySelector(".folder-status").textContent;
+			const out = {
+				title: document.title, heading: document.querySelector("h1").textContent,
+				crumbs: [...document.querySelectorAll(".folder-crumbs a")].map((a) => a.getAttribute("href")),
+				names: names(), paths: links().map((a) => new URL(a.href).pathname),
+				imgs: document.images.length, focused: document.activeElement === search, askedAtOpen: (window.__asked || []).length,
+			};
+			links()[2].click(); await wait();
+			links().find((a) => a.textContent.startsWith("sub")).click(); await wait();
+			links()[0].click(); await wait();
+			out.opened = names();
+			out.nested = links().map((a) => new URL(a.href).pathname).filter((p) => p.includes("deep"));
+			out.locked = document.querySelector(".folder-note").textContent;
+			await type("b2");
+			out.found = names(); out.status = status();
+			out.asked = [...new Set(window.__asked)].sort();
+			await type("deep targ");
+			out.byFolder = links().map((a) => a.textContent);
+			await type("nothing like it");
+			out.none = [names().length, status()];
+			await type("b2");
+			await key("ArrowDown"); await key("ArrowDown");
+			out.arrow = document.activeElement.querySelector(".folder-name").textContent;
+			await key("Escape");
+			out.cleared = [search.value, document.activeElement === search, names().length];
+			window.dispatchEvent(new Event("pagehide"));
+			out.saved = history.state.localViewerFolder;
+			return out;
+		}`,
+		check: (out) => {
+			assert.deepEqual(out.errors, []);
+			assert.equal(out.title, "my project");
+			assert.equal(out.heading, "my project");
+			assert.deepEqual(out.crumbs, ["file:///work/"]);
+			assert.deepEqual(out.names, ["locked", "loop", "node_modules", "sub dir#1", "a:b.md", "b2.md", "b10.md", 'x"<img src=x>#.md'], "folders first, numbers in order, no .DS_Store");
+			assert.ok(out.paths.every((p) => p.startsWith("/work/my%20project/")), "every link stays in the folder: " + out.paths);
+			assert.equal(out.paths[7], "/work/my%20project/x%22%3Cimg%20src=x%3E%23.md");
+			assert.equal(out.imgs, 0, "a name is text, never markup");
+			assert.ok(out.focused, "ready to type");
+			assert.equal(out.askedAtOpen, 0, "nothing below is read until asked for");
+			assert.ok(out.opened.includes("b2.js"), "a skipped folder still opens by hand");
+			assert.ok(out.opened.includes("deep"));
+			assert.deepEqual(out.nested, ["/work/my%20project/sub%20dir%231/deep/"]);
+			assert.deepEqual(out.found, ["b2.md", "notes b2.txt"], "name first; node_modules and the loop left out");
+			assert.equal(out.status, "2 files · 1 folder could not be read");
+			assert.ok(!out.asked.some((p) => p.startsWith("./loop/") && p !== "./loop/"), "a link to a parent is not followed: " + out.asked);
+			assert.deepEqual(out.byFolder, ["Target.mdsub dir#1/deep/"]);
+			assert.deepEqual(out.none, [0, "0 files · 1 folder could not be read"]);
+			assert.equal(out.arrow, "notes b2.txt");
+			assert.equal(out.cleared[0], "");
+			assert.equal(out.cleared[1], true);
+			assert.ok(out.cleared[2] > 8, "the tree is back, its folders still open");
+			assert.deepEqual(out.saved.opened.sort(), ["locked/", "node_modules/", "sub%20dir%231/"]);
+		},
+	},
+	// What the worker agrees to list, and what it takes for a listing.
+	folderListing: {
+		unit: () => {
+			const context = createContext({ URL });
+			context.self = context;
+			runInContext(readFileSync(join(ROOT, "listing.js"), "utf8"), context);
+			return context.folderListing;
+		},
+		check: ({ parse, below }) => {
+			const page = "file:///work/project/";
+			assert.equal(below(page, "./a%20b/"), page + "a%20b/");
+			assert.equal(below(page, "./"), page);
+			for (const path of ["../", "./../other/", "./%2e%2e/other/", "/etc/", "//host/share/", "file:///etc/", "https://example.com/", "./a.md", "./a/?x/", "./a/#/", null, {}])
+				assert.equal(below(page, path), null, `refused: ${path}`);
+			for (const sender of ["file:///work/a.md", "file://host/share/", "https://example.com/a/", "file:///a.html?/"])
+				assert.equal(below(sender, "./x/"), null, `refused from ${sender}`);
+			assert.equal(parse("<html><body>addRow</body></html>"), null, "not a listing");
+			assert.deepEqual(JSON.parse(JSON.stringify(parse(chromeListing([["..", "..", 1], ["d", "d", 1], ["</script>", "%3C%2Fscript%3E", 0]])))), [
+				{ name: "d", url: "d/", dir: true, size: "9 B", modified: 1797917142 },
+				{ name: "</script>", url: "%3C%2Fscript%3E", dir: false, size: "9 B", modified: 1797917142 },
+			]);
+		},
+	},
 	// The copy is the composer's own DOM for typed text: a <div> per line,
 	// <div><br></div> as a blank line, no <p> — Outlook stamps 1em margins on
 	// a pasted <p> and every block split off it inherits them.
