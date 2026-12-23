@@ -85,8 +85,8 @@ for ext in CommandLine.arguments.dropFirst(2) {
 
 ```bash
 swift set-default-app.swift /Applications/IINA.app \
-  mp4 m4v mov mkv webm avi wmv flv mpg m2ts 3gp ogv vob \
-  mp3 m4a aac flac wav aiff ogg wma ape mka ac3
+  mp4 m4v mov mkv webm avi \
+  mp3 m4a aac flac wav ogg
 
 # macOS treats .ts as MPEG transport stream video, so TypeScript files open in IINA
 swift set-default-app.swift '/Applications/Sublime Text.app' ts
@@ -94,7 +94,9 @@ swift set-default-app.swift '/Applications/Sublime Text.app' ts
 
 - macOS asks you to confirm each type. Click **Use "IINA"**, and read the buttons first: their order varies between prompts.
 - `.mts` (TypeScript modules) shares its type with `.m2ts` camcorder video, so both open in the same app.
-- `.caf` is left out: it is Apple's Core Audio Format, used mostly for GarageBand and Logic loops.
+- `ogg` covers `.opus` too: macOS gives them the same type.
+- Only common types are listed. Rarer ones such as `.wmv`, `.flv` and `.wma` went to IINA on install, as no other app here claimed them.
+- Movies bought from Apple are copy-protected `.m4v` files: play those from the TV app.
 
 ## Make a non-Apple mouse behave
 
