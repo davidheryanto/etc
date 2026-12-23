@@ -301,11 +301,11 @@ tab of its own. The parent folders above the title are links. A file opens in
 the same tab, and Back returns to the folder with the same subfolders open and
 the same search.
 
-The search box has the focus from the start. It finds files by name in every
+Press `/` or click the search box to search. It finds files by name in every
 folder below, and each word may match anywhere in the path: `deep target`
-finds `deep/Target.md`. Enter opens the first result. The arrow keys move
-through the list, right and left open and close a folder, `/` returns to the
-box, and Esc clears it.
+finds `deep/Target.md`. Enter opens the first result. From the box, down
+moves into the list; there, up and down move through it, right and left open
+and close a folder, `/` returns to the box, and Esc clears it.
 
 - `.git`, `.venv`, `venv`, `node_modules` and `__pycache__` are in the tree, in
   gray, but not searched. `.DS_Store` is never shown.

@@ -235,8 +235,10 @@
 		const links = [...list.querySelectorAll("a")];
 		const at = links.indexOf(document.activeElement);
 		const inSearch = document.activeElement === search;
-		if (event.key === "/" && !inSearch) search.select();
-		else if (event.key === "Escape" && search.value) {
+		if (event.key === "/" && !inSearch) {
+			search.focus();
+			search.select();
+		} else if (event.key === "Escape" && search.value) {
 			search.value = "";
 			search.focus();
 			render();
@@ -269,7 +271,6 @@
 
 	(async () => {
 		render();
-		search.focus({ preventScroll: true });
 		if (!opened.size && !saved.y) return;
 		await Promise.all([...opened].map(read));
 		render();

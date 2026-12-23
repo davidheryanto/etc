@@ -525,6 +525,8 @@ const cases = {
 				names: names(), paths: links().map((a) => new URL(a.href).pathname),
 				imgs: document.images.length, focused: document.activeElement === search, askedAtOpen: (window.__asked || []).length,
 			};
+			await key("/");
+			out.slash = document.activeElement === search;
 			links()[2].click(); await wait();
 			links().find((a) => a.textContent.startsWith("sub")).click(); await wait();
 			links()[0].click(); await wait();
@@ -556,7 +558,8 @@ const cases = {
 			assert.ok(out.paths.every((p) => p.startsWith("/work/my%20project/")), "every link stays in the folder: " + out.paths);
 			assert.equal(out.paths[7], "/work/my%20project/x%22%3Cimg%20src=x%3E%23.md");
 			assert.equal(out.imgs, 0, "a name is text, never markup");
-			assert.ok(out.focused, "ready to type");
+			assert.equal(out.focused, false, "the search box waits to be asked for");
+			assert.ok(out.slash, "/ goes to the search box");
 			assert.equal(out.askedAtOpen, 0, "nothing below is read until asked for");
 			assert.ok(out.opened.includes("b2.js"), "a skipped folder still opens by hand");
 			assert.ok(out.opened.includes("deep"));
