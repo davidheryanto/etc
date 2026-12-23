@@ -12,6 +12,7 @@ Start here on a new Mac, or to recall a setting or shortcut. Most setup lives in
     - [Terminal, editors and fonts](#terminal-editors-and-fonts)
     - [Homebrew for small CLIs](#homebrew-for-small-clis)
     - [Apps to install](#apps-to-install)
+    - [Open video and audio in IINA](#open-video-and-audio-in-iina)
 - **[Make a non-Apple mouse behave](#make-a-non-apple-mouse-behave)**
     - [Turn off pointer acceleration in System Settings](#turn-off-pointer-acceleration-in-system-settings)
     - [Reverse the mouse wheel without flipping the trackpad](#reverse-the-mouse-wheel-without-flipping-the-trackpad)
@@ -52,6 +53,48 @@ Install and PATH setup: [homebrew.md](homebrew.md#install).
 - **iStat Menus**: CPU, GPU, memory, network and temperature in the menu bar
 - **KeepingYouAwake**: menu-bar toggle for `caffeinate`
 - **KeePassXC**: offline password manager
+- **IINA**: video and audio player built on mpv, see below
+
+### Open video and audio in IINA
+
+```bash
+brew install --cask iina
+```
+
+Finder's `⌘I` > **Open with** > **Change All** sets one file type at a time. To set many, save this as `set-default-app.swift`:
+
+```swift
+import AppKit
+import UniformTypeIdentifiers
+
+let app = URL(fileURLWithPath: CommandLine.arguments[1])
+for ext in CommandLine.arguments.dropFirst(2) {
+    guard let type = UTType(filenameExtension: ext) else { print(ext, "unknown type"); continue }
+    if NSWorkspace.shared.urlForApplication(toOpen: type)?.path == app.path { print(ext, "already set"); continue }
+    do {
+        // The completion handler waits for your answer to the prompt and reports errors
+        try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, Error>) in
+            NSWorkspace.shared.setDefaultApplication(at: app, toOpen: type) { error in
+                if let error { done.resume(throwing: error) } else { done.resume() }
+            }
+        }
+        print(ext, "set")
+    } catch { print(ext, error.localizedDescription) }
+}
+```
+
+```bash
+swift set-default-app.swift /Applications/IINA.app \
+  mp4 m4v mov mkv webm avi wmv flv mpg m2ts 3gp ogv vob \
+  mp3 m4a aac flac wav aiff ogg wma ape mka ac3
+
+# macOS treats .ts as MPEG transport stream video, so TypeScript files open in IINA
+swift set-default-app.swift '/Applications/Sublime Text.app' ts
+```
+
+- macOS asks you to confirm each type. Click **Use "IINA"**, and read the buttons first: their order varies between prompts.
+- `.mts` (TypeScript modules) shares its type with `.m2ts` camcorder video, so both open in the same app.
+- `.caf` is left out: it is Apple's Core Audio Format, used mostly for GarageBand and Logic loops.
 
 ## Make a non-Apple mouse behave
 

@@ -7,6 +7,8 @@
 > source on 2026-10-04, not tried hands-on. Subtitle styling is a personal preset, not a
 > verified default.
 
+On a Mac, IINA is a player built on mpv: [install it and make it the default](macos.md#open-video-and-audio-in-iina).
+
 ## Contents
 
 - **[Mouse wheel and seek steps](#mouse-wheel-and-seek-steps)** — seek with the wheel; why a 5s step can jump further
