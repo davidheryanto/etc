@@ -216,8 +216,7 @@ D-Bus session and unlocking the daemon by hand works ([keyring's headless
 instructions](https://keyring.readthedocs.io/en/latest/#using-keyring-on-headless-linux-systems)),
 but rarely beats the simpler fallback: use the tool's
 own credentials file, created private from the start (`umask 077`) — the same trade-off as
-the macOS case in [tailscale.md](tailscale.md) → *Keychain gotcha for CLI tools in SSH
-sessions*.
+the macOS case in [macos-ssh-keychain.md](macos-ssh-keychain.md).
 
 ## macOS — `security` reads and writes the Keychain
 
@@ -242,7 +241,7 @@ export OPENAI_API_KEY
 SSH key passphrases go in the Keychain through `UseKeychain yes` →
 [git.md](git.md#multiple-github-accounts-personal--work). From an SSH session the login
 Keychain is normally locked; `security unlock-keychain` and the file-based fallbacks are in
-[tailscale.md](tailscale.md).
+[macos-ssh-keychain.md](macos-ssh-keychain.md).
 
 ## Windows — Credential Manager stores, but `cmdkey` alone cannot read back
 
@@ -296,7 +295,7 @@ feature-complete and archived — security fixes only. Keep using them if you al
   every program you launch, in every directory, coding agents included. Load it per project
   with direnv, or better, read it inside the script that needs it. The one
   exception is a headless machine with no reachable credential store, where a `chmod 600` file is the
-  accepted fallback → [tailscale.md](tailscale.md).
+  accepted fallback → [macos-ssh-keychain.md](macos-ssh-keychain.md).
 - **`.envrc` holds the lookup, `.env` holds values.** Commit an `.envrc` only after checking
   it contains no values. Ignore `.env` in the repo's own `.gitignore` so the rule travels
   with the repo, and in the [global gitignore](git.md#global-gitignore) as a backstop.

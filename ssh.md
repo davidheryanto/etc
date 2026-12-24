@@ -29,8 +29,8 @@ ssh-copy-id -i ~/.ssh/id_ed25519_mac_mini.pub user@mac-mini
 ```
 
 `Permission denied (publickey)` here means the server has password login off. Add the key from
-the server's console or an authorized session instead: see "Bootstrapping a new client" in
-[tailscale.md](tailscale.md#macos-server-checklist).
+the server's console or an authorized session instead: see "Add a new client" in
+[tailscale.md](tailscale.md#add-a-new-client).
 
 The client doesn't try a non-default filename on its own, so add the host to `~/.ssh/config`:
 
