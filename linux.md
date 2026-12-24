@@ -1846,8 +1846,13 @@ aria2c --content-disposition-default-utf8=true "$URL"
 **Gather ssh public keys. Aid in building and verifying ssh_known_hosts files**
 
 ```bash
-# Note that this may be prone to man-in-the-middle attack
-ssh-keyscan -t rsa github.com >> ~/.ssh/known_hosts
+# GitHub: take the host keys from its HTTPS API, so they are authenticated
+curl -fsS https://api.github.com/meta | jq -r '.ssh_keys[] | "github.com " + .' >> ~/.ssh/known_hosts
+
+# Other hosts: ssh-keyscan trusts whatever answers (man-in-the-middle risk), so compare the
+# fingerprint with one from a trusted source before adding the key to known_hosts
+ssh-keyscan -t ed25519 example.com > /tmp/example.hostkey
+ssh-keygen -lf /tmp/example.hostkey
 ```
 
 **Generate ssh public and private key**
@@ -1862,6 +1867,8 @@ ssh-keygen -t rsa -b 4096 -C "user@device-2026"
 ```
 
 **For non-interactive**
+
+`-P ''` sets no passphrase, so anyone who gets the file can use the key. Only for automation.
 
 ```bash
 ssh-keygen -t ed25519 -P '' -f ~/.ssh/id_ed25519
@@ -1890,8 +1897,8 @@ vim ~/.bashrc  # Somehow ~/.bash_profile doesn't work
 if [ -z "$SSH_AUTH_SOCK" ] ; then
   eval `ssh-agent -s`
 fi
-ssh-add &> /dev/null
-ssh-add ~/.ssh/*.pem &> /dev/null
+# Don't ssh-add every key here: set AddKeysToAgent and IdentityFile per host in ~/.ssh/config,
+# see ssh.md. Loading them all can cause "Too many authentication failures".
 # Must add this to the top of ~/.bashrc, otherwise scp may work incorrectly (bug in scp)
 # https://www.fir3net.com/UNIX/General/why-does-scp-file-transfer-fail-but-there-is-no-error.html
 # If not running interactively, don't do anything
