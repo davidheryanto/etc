@@ -1852,20 +1852,25 @@ ssh-keyscan -t rsa github.com >> ~/.ssh/known_hosts
 
 **Generate ssh public and private key**
 
+Naming and client config: [ssh.md](ssh.md#create-a-key-for-a-server).
+
 ```bash
-ssh-keygen -t rsa -b 4096 -C "david.heryanto@hotmail.com"
+ssh-keygen -t ed25519 -C "user@device-2026"
+
+# Only for old systems without Ed25519 support
+ssh-keygen -t rsa -b 4096 -C "user@device-2026"
 ```
 
 **For non-interactive**
 
 ```bash
-ssh-keygen -t rsa -b 4096 -P '' -f ~/.ssh/id_rsa
+ssh-keygen -t ed25519 -P '' -f ~/.ssh/id_ed25519
 ```
 
 **Copy public key to a remote host**
 
 ```bash
-ssh-copy-id -i ~/.ssh/id_rsa.pub [user@]remote-host
+ssh-copy-id -i ~/.ssh/id_ed25519.pub [user@]remote-host
 ```
 
 **Print ssh public key fingerprint**

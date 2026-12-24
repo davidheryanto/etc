@@ -4,9 +4,45 @@ Client-side notes. The client config lives in `~/.ssh/config`.
 
 ## Contents
 
+- [Create a key for a server](#create-a-key-for-a-server) (`ssh-keygen`, naming, `~/.ssh/config`)
 - [Offer only the key each host needs](#offer-only-the-key-each-host-needs) (`IdentitiesOnly`)
 - [Prefer post-quantum key exchange on macOS](#prefer-post-quantum-key-exchange-on-macos) (`KexAlgorithms`)
 - [Run a command on the server right after login](#run-a-command-on-the-server-right-after-login) (`ssh -t`)
+
+## Create a key for a server
+
+```bash
+ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519_mac_mini -C "user@macbook-2026"
+```
+
+- **Type:** Ed25519. Use `-t rsa -b 4096` only when the other end doesn't support Ed25519.
+- **Filename:** name it after the destination. On the client, it tells you what the key is for.
+- **Comment:** name the source device and year. In the server's `authorized_keys`, it tells you
+  which line to delete when a device is lost. The default is `user@hostname`.
+- **One key per client device:** don't copy private keys between machines, so that each device
+  can be revoked separately.
+
+Install the public key on the server:
+
+```bash
+ssh-copy-id -i ~/.ssh/id_ed25519_mac_mini.pub user@mac-mini
+```
+
+`Permission denied (publickey)` here means the server has password login off. Add the key from
+the server's console or an authorized session instead: see "Bootstrapping a new client" in
+[tailscale.md](tailscale.md#macos-server-checklist).
+
+The client doesn't try a non-default filename on its own, so add the host to `~/.ssh/config`:
+
+```ssh-config
+Host mac-mini
+    User user
+    IdentityFile ~/.ssh/id_ed25519_mac_mini
+    IdentitiesOnly yes
+    AddKeysToAgent yes
+    # macOS only: keep the passphrase in Keychain
+    UseKeychain yes
+```
 
 ## Offer only the key each host needs
 
