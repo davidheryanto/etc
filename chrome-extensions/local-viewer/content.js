@@ -187,6 +187,9 @@
 	// copied into the email. Not in a notebook, whose cells each render on
 	// their own, and the manifest does not load frontmatter.js there.
 	if (md && !NOTEBOOK) window.markdownFrontMatter(md, { show: !EMAIL });
+	// Which source lines each block came from, for #L197 (lines.js, which the
+	// manifest loads for Markdown documents and source files only).
+	if (md && window.sourceLines) window.sourceLines.plugin(md);
 
 	// markdown-it's default validateLink whitelists only gif/png/jpeg/webp
 	// among data: URIs, so an SVG logo renders as raw ![…](data:…) text. An
@@ -437,6 +440,7 @@
 			window.notebookRender.hydrate(template.content);
 		} else {
 			template.innerHTML = md.render(source);
+			if (window.sourceLines) window.sourceLines.collect(template.content);
 		}
 		// Email mode first: every image, local or remote, becomes the
 		// placeholder — before the pass below would turn a remote one into
@@ -1559,6 +1563,7 @@
 	// same way before parsing, so the render is identical either way.
 	const normalise = (text) => text.replace(/\r\n?/g, "\n");
 	let last = normalise(initial);
+	if (window.sourceLines) window.sourceLines.start(() => last.replace(/\n$/, "").split("\n").length);
 	let timer = 0;
 	let stopped = false;
 	// Only the latest tick may act: a hidden→visible poll can start while a

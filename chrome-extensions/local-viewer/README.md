@@ -337,6 +337,17 @@ entries in `manifest.json` and to `sublime-packages/User/side_bar_extras.py`; a
 test fails if the three differ. Chrome must show the type as text, which was
 checked on macOS for every type listed; Linux may treat some differently.
 
+## Go to a line
+
+In a Markdown document or a source file, press **L** and type a line number to
+scroll to it. A range (`10-20`) or a pasted reference (`tailscale.md:197`) works
+too. The line flashes, and in Markdown the whole block it belongs to does, except
+in a code block. A closed toggle around it opens.
+
+The address does the same: `notes.md#L197`, or `#L10-L20`, as on GitHub, in a
+link between files or typed. A link clicked in a terminal opens the file at the
+top, though: macOS cuts `#L197` off a `file:` link before Chrome gets it.
+
 ## Light and dark
 
 Markdown, notebooks and the data viewer follow the system's light or dark
@@ -531,6 +542,7 @@ background-worker behavior, and live updates.
 | `mermaid.js` | Draws `mermaid` fences as diagrams. Shared with the HTML exporter. |
 | `code-file.js` | Draws a source file: name, line numbers, colours and copy button. |
 | `code-file.css` | Source file styles. |
+| `lines.js` | Scrolls to the source lines an address names, such as `#L197`, and asks for one on **L**. |
 | `code-types.js` | Which files open as code, and in what language; shared by `content.js` and `worker.js`. |
 | `folder.js` | Shows a folder as a tree and finds files by name below it. |
 | `folder.css` | Folder page styles. |

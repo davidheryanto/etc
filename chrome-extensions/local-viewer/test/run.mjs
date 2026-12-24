@@ -157,7 +157,7 @@ const dump = async (url, width = 1200) => {
 
 // ---------------------------------------------------------------- Cases
 const fixture = (name) => readFileSync(join(HERE, "fixtures", name), "utf8");
-const MD = { scripts: ["markdown-it.min.js", "highlight.min.js", "details.js", "anchors.js", "images.js", "links.js", "breaks.js", "tables.js", "comments.js", "frontmatter.js", "image-viewer.js", "code-wrap.js", "mermaid.js", "marks-store.js", "marks.js", "content.js"], css: ["theme.css"] };
+const MD = { scripts: ["markdown-it.min.js", "highlight.min.js", "details.js", "anchors.js", "images.js", "links.js", "breaks.js", "tables.js", "comments.js", "frontmatter.js", "image-viewer.js", "code-wrap.js", "mermaid.js", "marks-store.js", "marks.js", "lines.js", "content.js"], css: ["theme.css"] };
 const EMAIL = { scripts: ["markdown-it.min.js", "comments.js", "frontmatter.js", "content.js"], css: ["email.css"] };
 const DATA = { scripts: ["json.js", "content.js"], css: ["theme.css", "json.css"] };
 const NB = { scripts: ["markdown-it.min.js", "highlight.min.js", "details.js", "anchors.js", "images.js", "links.js", "breaks.js", "tables.js", "comments.js", "notebook.js", "image-viewer.js", "mermaid.js", "content.js"], css: ["theme.css", "notebook.css"] };
@@ -390,7 +390,7 @@ const grow = (width, rail) => ({
 	},
 });
 
-const CODE = { scripts: ["theme.js", "highlight.min.js", "code-types.js", "code-file.js", "content.js"], css: ["theme.css", "code-file.css"] };
+const CODE = { scripts: ["theme.js", "highlight.min.js", "code-types.js", "code-file.js", "lines.js", "content.js"], css: ["theme.css", "code-file.css"] };
 const cases = {
 	// A source file: coloured, numbered, never run as markup, copied as
 	// written, and redrawn when it changes.
@@ -465,6 +465,89 @@ const cases = {
 			assert.deepEqual([out.text, out.link], ["__init__.pyThis file is empty.", true]);
 		},
 	},
+	// #L197 and the L key, in a source file and in a Markdown document.
+	linesCode: {
+		...CODE,
+		path: "/work/a.py#L150",
+		source: Array.from({ length: 300 }, (_, i) => (i === 199 ? "" : `x${i + 1} = ${i + 1}`)).join("\n") + "\n",
+		probe: `async () => {
+			const wait = () => new Promise((r) => setTimeout(r, 50));
+			const code = document.querySelector("pre code").getBoundingClientRect();
+			const at = () => {
+				const code = document.querySelector("pre code").getBoundingClientRect(), high = code.height / 300;
+				const bands = [...document.querySelectorAll(".line-flash")];
+				const r = bands[0].getBoundingClientRect();
+				return { bands: bands.length, first: Math.round((r.top + 2 - code.top) / high) + 1, count: Math.round((r.height - 4) / high), seen: r.top > 0 && r.bottom < innerHeight };
+			};
+			const out = { opened: at() };
+			const key = (target, key, init) => target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init }));
+			const box = () => document.querySelector(".goto-line input");
+			const jump = async (text) => { key(document.body, "l"); box().value = text; box().form.requestSubmit(); await wait(); return at(); };
+			key(document.body, "l", { metaKey: true });
+			out.withCmd = !!box();
+			key(document.body, "l");
+			out.hint = box().placeholder;
+			key(box(), "Escape");
+			out.escaped = !box();
+			out.typed = await jump("40");
+			out.hash = location.hash;
+			out.pasted = await jump("work/a.py:200");
+			out.range = await jump("10-12");
+			out.past = await jump("9999");
+			out.closed = !box();
+			return out;
+		}`,
+		check: (out) => {
+			assert.deepEqual(out.errors, []);
+			const one = (first, count = 1) => ({ bands: 1, first, count, seen: true });
+			assert.deepEqual(out.opened, one(150), "the address's line, on opening");
+			assert.deepEqual([out.withCmd, out.hint, out.escaped, out.closed], [false, "Go to line (1–300)", true, true]);
+			assert.deepEqual([out.typed, out.hash], [one(40), "#L40"]);
+			assert.deepEqual(out.pasted, one(200), "a pasted reference, to a blank line");
+			assert.deepEqual(out.range, one(10, 3));
+			assert.deepEqual(out.past, one(300), "past the end is the last line");
+		},
+	},
+	linesMarkdown: {
+		...MD,
+		path: "/work/a.md#L5",
+		source: "---\na: 1\n---\n\n# Title\n\nOne\ntwo.\n\n- first\n- second\n\n```sh\nalpha\n\ngamma\n```\n\n<details>\n<summary>More</summary>\n\nInside.\n\n</details>\n\n| a | b |\n|---|---|\n| c | d |\n\n    indented\n    twice\n\n" + "Filler.\n\n".repeat(80) + "Last.\n",
+		probe: `async () => {
+			const text = (n) => {
+				const band = document.querySelector(".line-flash").getBoundingClientRect();
+				const walker = document.createTreeWalker(document.querySelector("main"), NodeFilter.SHOW_TEXT);
+				const found = [];
+				for (let t = walker.nextNode(); t; t = walker.nextNode()) {
+					for (const m of t.data.matchAll(/\\S+/g)) {
+						const r = document.createRange(); r.setStart(t, m.index); r.setEnd(t, m.index + m[0].length);
+						const b = r.getBoundingClientRect(), mid = (b.top + b.bottom) / 2;
+						if (b.height && t.parentElement.checkVisibility() && mid > band.top && mid < band.bottom) found.push(m[0]);
+					}
+				}
+				return found.join(" ");
+			};
+			const out = { at: { 5: text() }, left: document.querySelectorAll("[data-lines]").length };
+			for (const n of ["8", "11", "14", "15", "16", "22", "28", "31", "6", "14-L16", "193"]) {
+				location.hash = "#L" + n;
+				await new Promise((r) => setTimeout(r, 50));
+				out.at[n] = text();
+			}
+			out.open = [...document.querySelectorAll("details")].at(-1).open;
+			out.scrolled = scrollY > 0;
+			return out;
+		}`,
+		check: (out) => {
+			assert.deepEqual(out.errors, []);
+			assert.equal(out.left, 0, "the line numbers leave no attribute behind");
+			assert.ok(out.open && out.scrolled);
+			const { 6: blank, ...at } = out.at;
+			assert.ok(["Title", "One two."].includes(blank), "a blank line goes to a neighbour: " + blank);
+			assert.deepEqual(at, {
+				5: "Title", 8: "One two.", 11: "second", 14: "alpha", 15: "", 16: "gamma", 22: "Inside.",
+				28: "c d", 31: "twice", "14-L16": "alpha gamma", 193: "Last.",
+			});
+		},
+	},
 	// The three copies of the list: code-types.js, the manifest, Sublime.
 	codeTypes: {
 		unit: () => {
@@ -475,11 +558,21 @@ const cases = {
 		},
 		check: ({ EXTENSIONS, NAMES, language }) => {
 			const extensions = Object.keys(EXTENSIONS), names = Object.keys(NAMES);
-			const globs = [...extensions.map((e) => "*." + e), ...names.map((n) => "*/" + n)].sort();
+			const plain = [...extensions.map((e) => "*." + e), ...names.map((n) => "*/" + n)];
+			const globs = [...plain, ...plain.map((g) => g + "#L*")].sort();
 			const entries = JSON.parse(readFileSync(join(ROOT, "manifest.json"), "utf8")).content_scripts.filter((e) => e.include_globs.includes("*.py"));
 			assert.equal(entries.length, 2, "theme.js, then the renderer");
 			for (const entry of entries) assert.deepEqual([...entry.include_globs].sort(), globs);
 			assert.deepEqual(entries[1].js, CODE.scripts.slice(1));
+			// Chrome's globs: * is any run of characters, matched on the whole
+			// URL, fragment included. A source file at a line is one; another
+			// page whose fragment merely looks like a source file is not.
+			const hit = (glob, url) => new RegExp("^" + glob.replace(/\\\?/g, "\0").replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\0/g, "\\?") + "$").test(url);
+			for (const { include_globs, exclude_globs } of entries) {
+				const runs = (url) => include_globs.some((g) => hit(g, url)) && !exclude_globs.some((g) => hit(g, url));
+				for (const url of ["file:///a/x.py", "file:///a/x.py#L10", "file:///a/x.py#L10-L20", "file:///a/Makefile#L3"]) assert.ok(runs(url), url);
+				for (const url of ["file:///a/x.html#b.py", "file:///a/x.html#b.py#L1", "file:///a/x.html#/Makefile", "file:///a/x.py?y", "file:///a/x.html#L1"]) assert.ok(!runs(url), url);
+			}
 			const plugin = readFileSync(join(ROOT, "../../sublime-packages/User/side_bar_extras.py"), "utf8");
 			const listed = (name) => [...new RegExp(`${name} = \\(([^)]*)\\)`).exec(plugin)[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]).sort();
 			assert.deepEqual(listed("CODE_EXTENSIONS"), extensions.map((e) => "." + e).sort());

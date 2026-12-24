@@ -1983,3 +1983,45 @@ h4 {
 		}
 	}
 }
+
+/* ---------------------------------------------------------------- Source lines
+   lines.js: the lines an address like #L197 names, and the L key's box. */
+.line-flash {
+	position: absolute;
+	border-radius: 6px;
+	background: rgb(255 204 0 / 0.32);
+	pointer-events: none;
+	animation: line-flash 3s ease-in forwards;
+}
+
+@keyframes line-flash {
+	0%, 50% { opacity: 1; }
+	100% { opacity: 0; }
+}
+
+.goto-line {
+	position: fixed;
+	top: 16px;
+	left: 50%;
+	z-index: 5;
+	transform: translateX(-50%);
+}
+
+.goto-line input {
+	width: 240px;
+	padding: 9px 14px;
+	border: 1px solid var(--rule);
+	border-radius: 10px;
+	outline: none;
+	background: var(--plane);
+	box-shadow: 0 8px 24px rgb(0 0 0 / 0.16);
+	color: var(--text-primary);
+	font: 15px var(--sans);
+}
+
+@media print {
+	.line-flash,
+	.goto-line {
+		display: none;
+	}
+}
