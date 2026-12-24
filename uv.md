@@ -1,7 +1,7 @@
 # uv cheatsheet
 
-> Personal cheatsheet — uv 0.13 era (Nov 2026, checked on 0.13.9). Python packaging with uv; supply-chain defaults
-> first. npm counterpart: [node.md](node.md) → *Supply-chain safety*.
+> Personal cheatsheet — uv 0.14 era (Dec 2026, checked on 0.14.0). Python packaging with uv; supply-chain defaults
+> first. Commands work on macOS and Linux, in bash and zsh. npm counterpart: [node.md](node.md) → *Supply-chain safety*.
 
 ## Contents
 
@@ -63,8 +63,26 @@ uv pip compile <(echo idna) -v 2>&1 | grep 'exclude-newer'
 # DEBUG Solving with exclude-newer: global: 2026-09-06T...
 ```
 
+**Why 7 days** — most malicious releases are caught within a week. 1-3 days stops many of
+them; 7 leaves room for slower detection. Much longer mainly delays fixes.
+
 Limits: it filters by *upload time*, so it stops fresh malware, not a long-dormant
-typosquat. It also delays legitimate security fixes — pair with vulnerability alerts.
+typosquat. It also delays legitimate security fixes, so check for known vulnerabilities:
+
+```bash
+uv audit      # in a project; still experimental in 0.14
+```
+
+**Private index without upload times** — uv treats its packages as unavailable under a
+cooldown. Switch the cooldown off for that index only (experimental in 0.14, so uv prints a
+warning):
+
+```toml
+[[tool.uv.index]]      # [[index]] in uv.toml
+name = "internal"
+url = "https://pypi.example.com/simple"
+exclude-newer = false
+```
 
 ### The lockfile catch — shared repos
 
@@ -82,7 +100,7 @@ and CI:
 | Situation | Result |
 |---|---|
 | Repo lock made **without** cooldown, you run `uv sync --locked` / `uv lock --check` | fails: "To update the lockfile, run `uv lock`" |
-| Same lock, you run plain `uv sync` | **silently rewrites `uv.lock`** (and drops anything < 7 days old) |
+| Same lock, you run plain `uv sync` | **rewrites `uv.lock`** (and drops anything < 7 days old); the only sign is `Resolving despite existing lockfile: Global exclude-newer cutoff set` |
 | Lock made **with** your user cooldown, teammate/CI without it runs `--locked` | fails |
 
 **Fix: make the repo the authority.** Project config overrides user config, so everyone
@@ -108,6 +126,9 @@ UV_EXCLUDE_NEWER=false uv lock --check
 
 (`--frozen` also avoids the mismatch, but skips *all* lock-freshness checks — not a
 substitute for `--locked`.)
+
+Don't use `--no-config` to opt out: it ignores the repo's `[tool.uv]` too, so `--locked`
+fails in a repo that *has* adopted a cooldown.
 
 **CI** — pin the uv version and consume the committed policy:
 
@@ -189,29 +210,36 @@ uv tool upgrade ruff      # deliberate update
 ## Check a machine for a known-bad version
 
 **Don't run `python` or `pip` in a suspect environment** — a malicious `.pth` fires on
-interpreter start. Search the filesystem instead (`/home` is often a separate mount, so
-don't rely on `-xdev /`):
+interpreter start. Search the filesystem instead. These use only options that GNU (Linux)
+and BSD (macOS) tools share:
 
 ```bash
 PKG=litellm; BAD='1\.82\.[78]'
 
+# find across the whole disk; skips /proc and macOS's second view of the same files
+scan() { find / \( -path /proc -o -path /System/Volumes/Data \) -prune -o "$@" 2>/dev/null; }
+
 # installed copies (venvs, conda, uv tools) + uv cache
-find / /home \( -iname "${PKG}-*.dist-info" \) 2>/dev/null | grep -E "${PKG}-${BAD}\." 
+scan -iname "${PKG}-*.dist-info" -print | grep -iE "${PKG}-${BAD}\."
 
 # known malicious file names
-find / /home -name 'litellm_init.pth' 2>/dev/null
+scan -name 'litellm_init.pth' -print
 
 # any .pth that executes suspicious code (coverage/coloredlogs .pth are benign — read them)
-find /home -name '*.pth' -path '*-packages*' 2>/dev/null \
-  | xargs -d '\n' grep -lE 'base64|subprocess|b64decode' 2>/dev/null
+scan -name '*.pth' -path '*-packages*' -exec grep -lE 'base64|subprocess|b64decode' {} +
 
 # pinned in lockfiles / typed in history
 grep -rIsl --include='uv.lock' --include='requirements*.txt' -E "${PKG}.{0,40}${BAD}" ~
 grep -sE "${PKG}.{0,5}${BAD}" ~/.bash_history ~/.zsh_history
 
 # when did uv fetch each version? (gap around the incident date = never pulled)
-ls -ld --time-style=long-iso ~/.cache/uv/archive-v0/*/${PKG}-*.dist-info
+find "$(uv cache dir)" -name "${PKG}-*.dist-info" -exec ls -ld {} +
 ```
+
+**No output isn't proof of a clean machine** — folders you can't read are skipped without a
+message. Use a root shell to cover other users; on macOS, also give the terminal Full Disk
+Access. To check that the scan works, set `PKG` to something you know is installed and
+`BAD='.*'`.
 
 Then check the incident's persistence IOCs (published in the advisory). If a bad version
 was ever installed: **rotate every credential the machine could reach**.

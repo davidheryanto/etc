@@ -293,10 +293,17 @@ f=$(npm pack <pkg> | tail -1) && tar xzf "$f"   # exact filename (scoped @a/b â†
 your secrets):
 
 ```bash
-firejail --net=none --private npx <pkg> ...   # dnf install firejail
+firejail --net=none --private npx <pkg> ...   # Linux only; dnf install firejail
 ```
 
-Caveat (untested here): `--private` also hides `~/.node` and the npm cache, and `--net=none`
+On macOS (or Linux without firejail), use a throwaway container. It can't see your home, but it
+does have network access (untested here; needs Docker or Podman):
+
+```bash
+docker run --rm -it node:lts npx <pkg> ...
+```
+
+Firejail caveat (untested here): `--private` also hides `~/.node` and the npm cache, and `--net=none`
 blocks the fetch itself, so as written it only works with a system-wide `node` and a package
 that's already reachable inside the sandbox. Adapt it before relying on it.
 
