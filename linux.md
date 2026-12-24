@@ -232,6 +232,19 @@ find . -type f -size +10M
 find . -maxdepth 1 -type f -size +100M
 ```
 
+**Run a command on the matches (`-exec`)**
+
+Write the command normally, then replace the path with `{}` and end with `+` or `\;`.
+
+```bash
+find . -type d -name "layered*" -exec subl -a {} +   # all matches in one call; {} must be last
+find . -name "*.log" -exec mv {} {}.bak \;           # one call per match
+find . -name "*.log" -ok rm {} \;                    # ask y/n before each call
+```
+
+Run `find` without `-exec` first to preview the matches. A plain pipe (`find ... | subl -a`)
+doesn't work, because the paths arrive on stdin, not as arguments.
+
 ### Copying and syncing
 
 **Copy hidden files and directory**
@@ -2331,8 +2344,8 @@ stat -c "%a %n" *
 **Alternative**
 
 ```bash
-sudo find /your/location -type f -exec chmod 644 {}
-sudo find /your/location -type d -exec chmod 755 {}
+sudo find /your/location -type f -exec chmod 644 {} +
+sudo find /your/location -type d -exec chmod 755 {} +
 ```
 
 <http://superuser.com/questions/91935/how-to-chmod-755-all-directories-but-no-file-recursively>
