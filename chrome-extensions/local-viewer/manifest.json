@@ -257,6 +257,7 @@
 				"code-types.js",
 				"code-file.js",
 				"lines.js",
+				"keys.js",
 				"content.js"
 			],
 			"css": [
@@ -294,7 +295,8 @@
 			],
 			"js": [
 				"listing.js",
-				"folder.js"
+				"folder.js",
+				"keys.js"
 			],
 			"css": [
 				"theme.css",
@@ -370,6 +372,7 @@
 				"marks-store.js",
 				"marks.js",
 				"lines.js",
+				"keys.js",
 				"content.js"
 			],
 			"css": [
@@ -445,6 +448,7 @@
 			],
 			"js": [
 				"json.js",
+				"keys.js",
 				"content.js"
 			],
 			"css": [

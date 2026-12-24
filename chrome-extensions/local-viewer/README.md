@@ -348,6 +348,15 @@ The address does the same: `notes.md#L197`, or `#L10-L20`, as on GitHub, in a
 link between files or typed. A link clicked in a terminal opens the file at the
 top, though: macOS cuts `#L197` off a `file:` link before Chrome gets it.
 
+## Keyboard shortcuts
+
+Press **?** to see the keys that work on the page you are on, or choose
+**Keyboard shortcuts** in the theme menu. **Esc**, **?** or a click outside closes
+the list. Folders have the key but no menu; notebooks and email drafts have no
+shortcuts of their own.
+
+A new or changed key goes in `keys.js` too, and in the test that presses it.
+
 ## Light and dark
 
 Markdown, notebooks and the data viewer follow the system's light or dark
@@ -543,6 +552,7 @@ background-worker behavior, and live updates.
 | `code-file.js` | Draws a source file: name, line numbers, colours and copy button. |
 | `code-file.css` | Source file styles. |
 | `lines.js` | Scrolls to the source lines an address names, such as `#L197`, and asks for one on **L**. |
+| `keys.js` | Lists the keyboard shortcuts of the page on **?**. |
 | `code-types.js` | Which files open as code, and in what language; shared by `content.js` and `worker.js`. |
 | `folder.js` | Shows a folder as a tree and finds files by name below it. |
 | `folder.css` | Folder page styles. |

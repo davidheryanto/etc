@@ -2025,3 +2025,106 @@ h4 {
 		display: none;
 	}
 }
+
+/* ---------------------------------------------------------------- Shortcuts
+   keys.js: the list that ? opens, and its row in the theme menu. */
+.theme-menu .theme-keys {
+	justify-content: space-between;
+	gap: 20px;
+	margin-top: 9px;
+	white-space: nowrap;
+}
+
+.theme-menu .theme-keys[hidden] {
+	display: none;
+}
+
+.theme-keys::before {
+	content: "";
+	position: absolute;
+	right: 4px;
+	left: 4px;
+	margin-top: -42px;
+	border-top: 1px solid var(--rule);
+}
+
+.theme-keys kbd,
+.keys kbd {
+	box-sizing: border-box;
+	display: inline-block;
+	min-width: 24px;
+	padding: 3px 7px;
+	border: 1px solid var(--rule);
+	border-radius: 6px;
+	background: var(--canvas);
+	color: var(--text-primary);
+	font: 500 12px/1.3 var(--sans);
+	text-align: center;
+	white-space: nowrap;
+}
+
+.keys {
+	box-sizing: border-box;
+	width: max-content;
+	max-width: calc(100vw - 32px);
+	max-height: calc(100vh - 64px);
+	margin: auto;
+	padding: 22px 26px 24px;
+	overflow: auto;
+	border: 1px solid var(--rule);
+	border-radius: 14px;
+	outline: none;
+	background: var(--plane);
+	box-shadow: 0 16px 48px rgb(0 0 0 / 0.28);
+	color: var(--text-primary);
+	font: 400 14px/1.4 var(--sans);
+	letter-spacing: var(--track);
+}
+
+.keys::backdrop {
+	background: rgb(0 0 0 / 0.3);
+}
+
+.keys h2 {
+	margin: 0 0 7px;
+	color: var(--heading);
+	font: 600 16px/1.3 var(--sans);
+}
+
+.keys h3 {
+	margin: 9px 0 1px;
+	color: var(--text-secondary);
+	font: 500 13px/1.3 var(--sans);
+}
+
+/* One grid for every group, so their columns line up. */
+.keys[open] {
+	display: grid;
+	grid-template-columns: minmax(84px, max-content) auto;
+	align-items: center;
+	gap: 9px 18px;
+}
+
+.keys h2,
+.keys h3 {
+	grid-column: 1 / -1;
+}
+
+.keys dl {
+	display: contents;
+}
+
+.keys dt {
+	display: flex;
+	gap: 5px;
+}
+
+.keys dd {
+	margin: 0;
+}
+
+@media print {
+	.keys[open] {
+		display: none;
+	}
+}

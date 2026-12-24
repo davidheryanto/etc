@@ -157,14 +157,14 @@ const dump = async (url, width = 1200) => {
 
 // ---------------------------------------------------------------- Cases
 const fixture = (name) => readFileSync(join(HERE, "fixtures", name), "utf8");
-const MD = { scripts: ["markdown-it.min.js", "highlight.min.js", "details.js", "anchors.js", "images.js", "links.js", "breaks.js", "tables.js", "comments.js", "frontmatter.js", "image-viewer.js", "code-wrap.js", "mermaid.js", "marks-store.js", "marks.js", "lines.js", "content.js"], css: ["theme.css"] };
+const MD = { scripts: ["markdown-it.min.js", "highlight.min.js", "details.js", "anchors.js", "images.js", "links.js", "breaks.js", "tables.js", "comments.js", "frontmatter.js", "image-viewer.js", "code-wrap.js", "mermaid.js", "marks-store.js", "marks.js", "lines.js", "keys.js", "content.js"], css: ["theme.css"] };
 const EMAIL = { scripts: ["markdown-it.min.js", "comments.js", "frontmatter.js", "content.js"], css: ["email.css"] };
-const DATA = { scripts: ["json.js", "content.js"], css: ["theme.css", "json.css"] };
+const DATA = { scripts: ["json.js", "keys.js", "content.js"], css: ["theme.css", "json.css"] };
 const NB = { scripts: ["markdown-it.min.js", "highlight.min.js", "details.js", "anchors.js", "images.js", "links.js", "breaks.js", "tables.js", "comments.js", "notebook.js", "image-viewer.js", "mermaid.js", "content.js"], css: ["theme.css", "notebook.css"] };
 
 // A folder as Chrome lists it: rows of [name, url, is folder, size], each a
 // script calling the page's own addRow().
-const FOLDER = { scripts: ["theme.js", "listing.js", "folder.js"], css: ["theme.css", "folder.css"] };
+const FOLDER = { scripts: ["theme.js", "listing.js", "folder.js", "keys.js"], css: ["theme.css", "folder.css"] };
 const chromeListing = (rows) =>
 	"<body><script>function start() {} function addRow() {}</script>\n" +
 	'<script>start("/work/project/");</script>\n' +
@@ -390,8 +390,113 @@ const grow = (width, rail) => ({
 	},
 });
 
-const CODE = { scripts: ["theme.js", "highlight.min.js", "code-types.js", "code-file.js", "lines.js", "content.js"], css: ["theme.css", "code-file.css"] };
+const CODE = { scripts: ["theme.js", "highlight.min.js", "code-types.js", "code-file.js", "lines.js", "keys.js", "content.js"], css: ["theme.css", "code-file.css"] };
+// The list that ? opens, against the keys themselves: `press` has a function
+// for every key listed, in order, that uses it and says whether it worked.
+const keysProbe = (press) => `async () => {
+	const wait = () => new Promise((r) => setTimeout(r, 80));
+	const q = (s) => document.querySelector(s);
+	const mac = /Mac/.test(navigator.platform);
+	const cmd = (l) => (mac ? "⌘" : "Ctrl+") + l;
+	const mod = mac ? { metaKey: true } : { ctrlKey: true };
+	const key = async (k, init) => {
+		// Chrome takes the focus off a box that was hidden as it draws the
+		// next frame, and headless draws none.
+		if (!document.activeElement.checkVisibility()) document.activeElement.blur();
+		const event = new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true, ...init });
+		(document.activeElement || document.body).dispatchEvent(event);
+		await wait();
+		return event.defaultPrevented;
+	};
+	const listed = async () => {
+		await key("?");
+		const keys = [...document.querySelectorAll("dialog.keys kbd")].map((k) => k.textContent);
+		q("dialog.keys").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+		await wait();
+		return keys;
+	};
+	const out = { listed: await listed(), closed: !q("dialog.keys"), worked: {} };
+	const press = ${press};
+	for (const [name, use] of Object.entries(press)) out.worked[name] = await use();
+	out.keys = Object.keys(press);
+	return out;
+}`;
+const keysCheck = ({ errors, listed, closed, worked, keys }) => {
+	assert.deepEqual(errors, []);
+	assert.ok(closed, "Esc closes the list");
+	assert.deepEqual([...listed].sort(), [...keys].sort(), "every key listed is one this test presses");
+	assert.deepEqual(Object.entries(worked).filter(([, ok]) => ok !== true), [], "keys that did nothing");
+};
+const LINE_KEY = `async () => { await key("l"); const there = !!q(".goto-line"); await key("Escape"); return there && !q(".goto-line"); }`;
 const cases = {
+	keysMarkdown: {
+		...MD,
+		path: "/work/keys.md",
+		source: "# Keys\n\nAlpha bravo charlie.\n\nDelta echo foxtrot.\n",
+		sendMessage: "(m) => { if (!m || m.type !== 'marks') return Promise.resolve(null); const k = 'marks:' + location.href.split('#')[0]; const list = window.marksStore.apply(window.__store[k], m.op); window.__store[k] = list; for (const f of window.__storeListeners) f({ [k]: { newValue: list } }, 'local'); return Promise.resolve(list); }",
+		probe: keysProbe(`(() => {
+			const count = () => ["lv-mark", "lv-mark-current"].reduce((n, k) => n + [...(CSS.highlights.get(k) || [])].length, 0);
+			const select = (n) => { const t = document.querySelectorAll("main p")[n].firstChild; const r = document.createRange(); r.setStart(t, 0); r.setEnd(t, 5); getSelection().removeAllRanges(); getSelection().addRange(r); };
+			const current = () => [...(CSS.highlights.get("lv-mark-current") || [])].map(String).join();
+			return {
+				L: ${LINE_KEY},
+				M: async () => { await key("m"); const on = document.documentElement.classList.contains("marking"); await key("m"); return on && !document.documentElement.classList.contains("marking"); },
+				H: async () => { select(0); await key("h"); const one = count(); select(1); await key("h"); getSelection().removeAllRanges(); return one === 1 && count() === 2; },
+				[cmd("Z")]: async () => { await key("z", mod); const undone = count() === 1; await key("z", mod); return undone && count() === 2; },
+				"[": async () => { const a = current(); await key("["); return !!current() && current() !== a; },
+				"]": async () => { const a = current(); await key("]"); return !!current() && current() !== a; },
+				Enter: async () => {
+					// With the card open, ? is the note's, not the list's.
+					await key("?");
+					const typing = document.activeElement.tagName === "TEXTAREA" && !q("dialog.keys");
+					await key("Escape"); await key("]"); await key("[");
+					await key("Enter");
+					return typing && document.activeElement.tagName === "TEXTAREA";
+				},
+				Backspace: async () => { await key("Escape"); await key("]"); const n = count(); await key("Backspace"); return count() === n - 1; },
+			};
+		})()`),
+		check: keysCheck,
+	},
+	keysCode: { ...CODE, path: "/work/keys.py", source: "a = 1\nb = 2\n", probe: keysProbe(`{ L: ${LINE_KEY} }`), check: keysCheck },
+	keysJson: {
+		...DATA,
+		path: "/work/keys.json",
+		source: JSON.stringify({ a: "needle", b: "needle", c: "hay" }),
+		probe: keysProbe(`(() => {
+			const box = () => q(".find input");
+			const at = () => q(".find").textContent;
+			let first;
+			return {
+				"/": async () => { await key("/"); const on = document.activeElement === box(); box().blur(); return on; },
+				[cmd("F")]: async () => { await key("f", mod); return document.activeElement === box(); },
+				Enter: async () => { box().value = "needle"; box().dispatchEvent(new Event("input", { bubbles: true })); await new Promise((r) => setTimeout(r, 300)); first = at(); await key("Enter"); return at() !== first; },
+				"Shift+Enter": async () => { await key("Enter", { shiftKey: true }); return at() === first; },
+				Esc: async () => { await key("Escape"); return box().value === ""; },
+			};
+		})()`),
+		check: keysCheck,
+	},
+	keysFolder: {
+		...FOLDER,
+		path: "/work/keys/",
+		markup: chromeListing([["sub", "sub", 1], ["a.md", "a.md", 0]]),
+		sendMessage: `(m) => Promise.resolve(m.path === "./sub/" ? [{ name: "in.md", url: "in.md", dir: false, size: "9 B", modified: 1797917142 }] : null)`,
+		probe: keysProbe(`(() => {
+			const links = () => [...document.querySelectorAll(".folder-list a")];
+			const search = q(".folder-search");
+			return {
+				"/": async () => { await key("/"); return document.activeElement === search; },
+				"↓": async () => { await key("ArrowDown"); return document.activeElement === links()[0]; },
+				"→": async () => { const n = links().length; await key("ArrowRight"); return links().length === n + 1; },
+				"←": async () => { const n = links().length; await key("ArrowLeft"); return links().length === n - 1; },
+				"↑": async () => { await key("ArrowUp"); return document.activeElement === search; },
+				Enter: async () => { search.value = "a.md"; search.dispatchEvent(new Event("input")); await wait(); let opened = false; links()[0].addEventListener("click", (e) => { opened = true; e.preventDefault(); }); await key("Enter"); return opened; },
+				Esc: async () => { await key("Escape"); return search.value === ""; },
+			};
+		})()`),
+		check: keysCheck,
+	},
 	// A source file: coloured, numbered, never run as markup, copied as
 	// written, and redrawn when it changes.
 	code: {
@@ -2955,7 +3060,7 @@ const cases = {
 			assert.deepEqual(errors, []);
 			assert.equal(buttons, 1, "one theme button");
 			assert.ok(closed, "its menu starts shut");
-			assert.deepEqual(items, ["System", "Light", "Dark"], "and lists the three choices");
+			assert.deepEqual(items, ["System", "Light", "Dark", "Keyboard shortcuts?"], "and lists the three choices, then the shortcuts");
 			assert.deepEqual(opened, [true, true], "the button opens the menu and a choice shuts it");
 			assert.ok(escape, "Escape shuts the menu");
 			assert.ok(outside, "and so does a click elsewhere, changing nothing");

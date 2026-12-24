@@ -1475,6 +1475,20 @@
 			menu.appendChild(item);
 			return item;
 		});
+		// The list of keyboard shortcuts (keys.js), for whoever does not know
+		// that ? opens it. Hidden where the page has none.
+		const keys = window.viewerKeys ? document.createElement("button") : null;
+		if (keys) {
+			keys.type = "button";
+			keys.className = "theme-keys";
+			keys.setAttribute("role", "menuitem");
+			keys.innerHTML = "<span>Keyboard shortcuts</span><kbd>?</kbd>";
+			keys.addEventListener("click", () => {
+				open(false, true);
+				window.viewerKeys.show();
+			});
+			menu.appendChild(keys);
+		}
 		themeButton.append(toggle, menu);
 		const paint = () => {
 			const choice = theme.choice();
@@ -1484,6 +1498,7 @@
 		};
 		const open = (show, focus) => {
 			menu.hidden = !show;
+			if (keys) keys.hidden = !window.viewerKeys.any();
 			toggle.setAttribute("aria-expanded", String(show));
 			if (show) items.find((item) => item.getAttribute("aria-checked") === "true").focus();
 			else if (focus) toggle.focus();
@@ -1502,8 +1517,9 @@
 				open(false, true);
 			} else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
 				event.preventDefault();
-				const at = items.indexOf(document.activeElement);
-				items[(at + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length].focus();
+				const all = keys && !keys.hidden ? [...items, keys] : items;
+				const at = all.indexOf(document.activeElement);
+				all[(at + (event.key === "ArrowDown" ? 1 : -1) + all.length) % all.length].focus();
 			}
 		});
 		// A click or a focus anywhere else shuts it.
