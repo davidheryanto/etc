@@ -269,6 +269,12 @@ def plugin_loaded():
 ]
 ```
 
+On macOS, also add `⇧⌘K` to delete the line, the same as VS Code and my PyCharm keymap ([jetbrains.md](jetbrains.md#make-k-delete-the-line-as-in-vs-code)). The default `⌃⇧K` still works. Linux and Windows need nothing: `Ctrl+Shift+K` is already the default in both Sublime and VS Code.
+
+```json
+    { "keys": ["super+shift+k"], "command": "run_macro_file", "args": {"file": "res://Packages/Default/Delete Line.sublime-macro"} }
+```
+
 ## Snippets
 
 **Tools > Developer > New Snippet…**, saved into `Packages/User/`. These two expand `===` and `---` plus <kbd>Tab</kbd> into full-width separator rules:

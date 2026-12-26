@@ -64,6 +64,33 @@ with a keyboard) next to the Keymap search box.
 I left the other VS Code / Sublime shortcuts out because PyCharm already uses their keys:
 `⌘U` is Go to Super Method and `⌘K` is Commit.
 
+### Make `⇧⌘K` delete the line, as in VS Code
+
+The default keymap deletes the line with `⌘⌫`. In VS Code and Sublime, `⌘⌫` deletes only from
+the cursor to the start of the line. My keymap matches them:
+
+| Action | Default | Mine |
+|---|---|---|
+| Delete Line | `⌘⌫` | `⇧⌘K` |
+| Delete to Line Start | none | `⌘⌫` |
+| Push | `⇧⌘K` | none (use the Git menu) |
+
+In **Settings** → **Keymap**, choose **Remove** when `⇧⌘K` conflicts with Push, but **Leave**
+for any other action on `⌘⌫`, such as deleting a file in the Project view. The keymap file
+then holds:
+
+```xml
+<action id="EditorDeleteLine">
+  <keyboard-shortcut first-keystroke="shift meta K" />
+</action>
+<action id="EditorDeleteToLineStart">
+  <keyboard-shortcut first-keystroke="meta BACK_SPACE" />
+</action>
+<action id="Vcs.Push" />                <!-- ⇧⌘K -->
+```
+
+Sublime needs one extra binding on macOS: [sublime.md](sublime.md#keybindings).
+
 ### Free `⇧⌘A` (Find Action) from macOS
 
 Find Action runs any action by name, e.g. `rename`. On macOS, `⇧⌘A` can open a Terminal
