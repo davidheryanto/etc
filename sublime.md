@@ -10,6 +10,7 @@ Build 4200 setup: settings, keybindings, per-syntax files, Terminus, and the sid
 - **Settings**
     - Where settings live (per-OS `Packages/` paths)
     - Baseline preferences (Monokai Pro; built-in-theme variant)
+    - Indent with spaces (`translate_tabs_to_spaces`; "Indent expected" after pasting into PyCharm)
     - Stop right-click from previewing the file (`preview_on_click`)
     - Hide Office lock files from the side bar (`file_exclude_patterns`)
 - **Per-syntax settings** (one file per syntax: indent width and extension mapping)
@@ -113,6 +114,10 @@ Seen on build 2136, macOS 27.3, with the app running translocated. Whether trans
     "font_face": "SF Mono",
     "font_size": 11,
 
+    // Indent with spaces; the default is tabs
+    "translate_tabs_to_spaces": true,
+    "tab_size": 4,
+
     // Auto-pairing brackets and quotes gets in the way more than it helps
     "auto_match_enabled": false,
     "update_check": false,
@@ -131,6 +136,14 @@ Seen on build 2136, macOS 27.3, with the app running translocated. Whether trans
 To stay on the built-in themes instead, use `"color_scheme": "Mariana.sublime-color-scheme"` and `"theme": "Adaptive.sublime-theme"`, and drop the three `monokai_pro_*` lines. Sidebar and tab label sizes are theme settings — for a theme without its own knobs, use **Preferences > Customize Theme** and set the `sidebar_label` / `tab_label` classes there.
 
 Deliberately not in the preset, but worth knowing: `word_wrap` defaults to `"auto"`, which wraps prose but not source code. Set it to `true` to wrap everywhere or `false` to never wrap.
+
+### Indent with spaces
+
+Sublime inserts tabs by default. Paste that Python into PyCharm, edit a few lines there (it inserts spaces), and the block ends up mixed. It looks aligned, but PyCharm reports "Indent expected", typing `else:` can jump to the wrong level, and Python raises `TabError`.
+
+`translate_tabs_to_spaces` only affects new typing. To convert an existing file, click the indentation label at the bottom right > **Convert Indentation to Spaces**. In PyCharm: **Edit > Convert Indents > To Spaces**.
+
+Makefile recipes need real tabs. In a new Makefile, untick **Indent Using Spaces** in the same menu.
 
 ### Stop right-click from previewing the file
 
