@@ -13,6 +13,7 @@ Build 4200 setup: settings, keybindings, per-syntax files, Terminus, and the sid
     - Indent with spaces (`translate_tabs_to_spaces`; "Indent expected" after pasting into PyCharm)
     - Stop right-click from previewing the file (`preview_on_click`)
     - Hide Office lock files from the side bar (`file_exclude_patterns`)
+    - Hide the purple shading on trailing spaces in Markdown (colour scheme override)
 - **Per-syntax settings** (one file per syntax: indent width and extension mapping)
 - **Open new buffers as Markdown instead of Plain Text** (small plugin; why `on_new` isn't enough)
 - **Keybindings** (JetBrains-style add-line, jump history, reindent, Pretty JSON)
@@ -169,6 +170,28 @@ Setting `file_exclude_patterns` *replaces* the default list rather than adding t
 ```
 
 `~$*` matches only the lock files. A bare `~*` would also hide any other file starting with `~`. Excluded files also drop out of Goto Anything and Find in Files. For the opposite (still listed in the side bar, but skipped by those searches) use `binary_file_patterns`.
+
+### Hide the purple shading on trailing spaces in Markdown
+
+Two or more spaces at the end of a line in a Markdown paragraph are a hard line break (`<br>`). Monokai Pro shades them purple, including leftover indentation on a blank-looking line.
+
+To hide the shading, save this in `Packages/User/` under the **same filename as the active `color_scheme`**, e.g. `Monokai Pro.sublime-color-scheme` or `Monokai Pro (Filter Spectrum).sublime-color-scheme`:
+
+```json
+{
+    "rules": [
+        {
+            "name": "Hide Markdown hard line break shading",
+            "scope": "meta.paragraph.markdown meta.dummy.line-break, meta.paragraph.markdown meta.hard-line-break.markdown",
+            "background": "var(black)"
+        }
+    ]
+}
+```
+
+Sublime merges it over the packaged scheme. `var(black)` is Monokai Pro's own variable for the editor background, so the same content works for each filter, but each needs its own copy. The spaces still produce a line break; you just can't see them until you select the text.
+
+To override some other colour, put the cursor on the text and run **Tools > Developer > Show Scope Name** to find the scope to target.
 
 ## Per-syntax settings
 
