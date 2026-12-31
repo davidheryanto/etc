@@ -1,6 +1,6 @@
-/* Pages turn at once, without Libby's 276ms slide. Not "none": Libby waits for the
-   transition to end. */
-html[data-libby-comfort~="on"] #spool {
+/* In every book, also those with text that reflows: pages turn at once, without
+   Libby's quarter-second slide. Not "none": Libby waits for the transition to end. */
+#spool {
   transition-duration: 1ms !important;
 }
 

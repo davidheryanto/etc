@@ -9,7 +9,8 @@ crops what is not text, Libby's toolbar and the page's blank margins, and gives
 the text the room. The whole page still fits the window, about 20% larger. If
 that is not enough, it goes larger from there.
 
-Books that do reflow are left alone; use Libby's own text size (the **A**).
+In every book, pages turn at once, without Libby's sliding animation. Books that
+do reflow are otherwise left alone; use Libby's own text size (the **A**).
 
 ## Use
 
@@ -26,8 +27,6 @@ Open a book and start reading. The page fills the window by itself.
   the page always turns it.
 - **Two pages:** shown whole at most. For larger text switch to one page, with
   the button in Libby's toolbar.
-
-Pages turn at once, without Libby's sliding animation.
 
 The size is remembered for each book, and a new book starts with the last one
 used.

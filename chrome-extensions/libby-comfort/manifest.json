@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Libby Comfort",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Bigger text for books in Libby that will not let you change it: crops the toolbar and the page's blank margins, and goes larger from there.",
   "homepage_url": "https://github.com/davidheryanto/etc/tree/main/chrome-extensions/libby-comfort",
   "icons": {
