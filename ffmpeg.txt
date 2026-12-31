@@ -1,3 +1,12 @@
+# Install (includes ffprobe)
+# macOS. If a filter is missing, e.g. subtitles or drawtext, use ffmpeg-full instead
+brew install ffmpeg
+# Debian/Ubuntu
+sudo apt install ffmpeg
+# Fedora: the default ffmpeg-free lacks some codecs (e.g. x264, x265). Get the full build
+# from RPM Fusion (enable the repo first: https://rpmfusion.org/Configuration)
+sudo dnf swap ffmpeg-free ffmpeg --allowerasing
+
 # Show file info
 ffprobe -show_streams -i "file.mp4"
 
@@ -11,18 +20,17 @@ ffmpeg -i input.mp4 -filter_complex "[0:v]setpts=2/3*PTS[v];[0:a]atempo=1.5[a]" 
 # Increase audio vol
 ffmpeg -i input.wav -af 'volume=2.0' output.wav
 
-# Increase audio vol of video and denoise, strict allows aac
-ffmpeg -i input.mp4 -vcodec copy -af "volume=+23.0dB, highpass=f=800, lowpass=f=2800" -strict -2 output.mp4
+# Increase audio vol of video and denoise
+ffmpeg -i input.mp4 -c:v copy -af "volume=+23.0dB, highpass=f=800, lowpass=f=2800" output.mp4
 
 # Speed up, increase vol
-ffmpeg -i input.mp4 -filter_complex "[0:v]setpts=0.5*PTS[v];[0:a]atempo=2.0,volume=+23.0dB[a]" -map "[v]" -map "[a]" -strict -2 output.mp4
+ffmpeg -i input.mp4 -filter_complex "[0:v]setpts=0.5*PTS[v];[0:a]atempo=2.0,volume=+23.0dB[a]" -map "[v]" -map "[a]" output.mp4
 
 # Speed up, increase vol, scale
 ffmpeg -i input.mp4 -filter_complex "[0:v]setpts=0.625*PTS,scale=640:trunc(ow/a/2)*2[v];[0:a]atempo=1.6,volume=3.0[a]" -map "[v]" -map "[a]" output.mp4
 
 # Convert video format to mp4, increase & filter audio
-# http://andrebluehs.net/blog/converting-avi-to-mp4-with-ffmpeg/
-ffmpeg -i input.avi -acodec aac -b:a 128k  -strict -2 -vcodec mpeg4 -b:v 1200k -flags +aic+mv4 -af "volume=+23.0dB, highpass=f=1000, lowpass=f=3000" output.mp4
+ffmpeg -i input.avi -c:v libx264 -crf 23 -pix_fmt yuv420p -c:a aac -b:a 128k -af "volume=+23.0dB, highpass=f=1000, lowpass=f=3000" output.mp4
 
 # Change container from flv to mp4
 ffmpeg -i input.flv -c copy -copyts output.mp4
@@ -48,7 +56,7 @@ ffmpeg -i input.mp4 -f srt -i input.srt \
 # Convert m4a to mp3
 # https://coderwall.com/p/zbevoq/convert-m4a-to-mp3-with-ffmpeg
 for file in *.m4a; do
-    ffmpeg -i "$file" -acodec libmp3lame -aq 2 -metadata title="${file%.m4a}" "${file%.m4a}.mp3"
+    ffmpeg -i "$file" -c:a libmp3lame -q:a 2 -metadata title="${file%.m4a}" "${file%.m4a}.mp3"
 done
 
 # Convert video so it's shareable on WhatsApp
@@ -57,6 +65,12 @@ ffmpeg -i broken.mp4 -c:v libx264 -profile:v baseline -level 3.0 -pix_fmt yuv420
 
 # Encode in x265 HEVC for smaller file size: https://unix.stackexchange.com/a/248711
 ffmpeg -i INPUT.mkv -c:v libx265 OUTPUT.mkv
+
+# Encode HEVC on the Mac's hardware encoder: faster than libx265 (about 2x in a quick 1080p test)
+# and leaves the CPU mostly free. Compare size and quality on a short clip of your own video first.
+# -q:v is 1-100, higher = better quality and bigger file (Apple Silicon only).
+# -tag:v hvc1 lets QuickTime and other Apple apps play it
+ffmpeg -i INPUT.mp4 -c:v hevc_videotoolbox -q:v 60 -tag:v hvc1 -c:a copy OUTPUT.mp4
 
 # For shrinking recordings (NVENC/GPU encoding, codec choice, quality measurement):
 # see video-encoding.md
