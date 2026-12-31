@@ -1,0 +1,30 @@
+/* The iframe keeps its own size, the window's, so Libby lays the book out as it
+   always does; the transform makes it larger on screen. The wrapper is as tall as
+   the part of the page worth seeing and cuts off the rest, and its parent scrolls
+   when that is taller than the window. A wheel over the reader scrolls it without
+   help from us: the reader has nothing to scroll, so the browser passes it out. */
+[data-libby-comfort-scroller] {
+  overflow: hidden auto !important;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #8886 transparent;
+}
+
+[data-libby-comfort] {
+  position: absolute !important;
+  inset: 0 auto auto 0 !important;
+  width: 100% !important;
+  height: var(--comfort-height) !important;
+  overflow: hidden !important;
+  background: var(--comfort-surface) !important;
+}
+
+[data-libby-comfort] > iframe {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  transform-origin: 0 0;
+  transform: var(--comfort-transform);
+}

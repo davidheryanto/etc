@@ -1,0 +1,11 @@
+/* Pages turn at once, without Libby's 276ms slide. Not "none": Libby waits for the
+   transition to end. */
+html[data-libby-comfort~="on"] #spool {
+  transition-duration: 1ms !important;
+}
+
+/* Libby marks the strip of pages as about to move, and for such a layer the browser
+   keeps the pixels it first drew and stretches those. Have it draw again instead. */
+html[data-libby-comfort~="on"] #spool {
+  will-change: auto !important;
+}

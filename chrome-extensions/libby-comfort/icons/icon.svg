@@ -1,0 +1,10 @@
+<!-- Source for icons/{16,32,48,128}.png: a page whose text is bigger than the page,
+     cut off by its edge the way the extension cuts off the margins. Few and heavy
+     shapes, because the toolbar shows it at 16px.
+     Regenerate:
+     for s in 16 32 48 128; do rsvg-convert -w $s -h $s -o icons/$s.png icons/icon.svg; done -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <rect width="128" height="128" rx="26" fill="#8c2f39"/>
+  <rect x="24" y="16" width="80" height="96" rx="8" fill="#fffaf2"/>
+  <path d="M40 92 L64 34 L88 92 M49 74 H79" fill="none" stroke="#8c2f39" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
