@@ -45,6 +45,17 @@ instead (`sessionUrl` needs v2.1.183+):
 }
 ```
 
+To drop only the session link and keep `Co-Authored-By` and the PR footer:
+
+```json
+{
+  "attribution": { "sessionUrl": false }
+}
+```
+
+The link is private to your account unless you share the session, so it is a dead link for
+most readers of the git history. Put the reasoning in the commit body instead.
+
 `includeCoAuthoredBy` is deprecated.
 
 Control attribution with this setting, not with a CLAUDE.md or memory rule. The setting is
