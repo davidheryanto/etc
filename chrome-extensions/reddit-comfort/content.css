@@ -1,0 +1,11 @@
+/* Keep the name still when a comment folds.
+
+   Folding swaps the avatar for the ⊕ icon in the header line. The avatar
+   makes that line 36px tall; the icon, 16px plus its padding, makes it 40px
+   (32px in a narrow window). The name is centred in the line, so it moved
+   2px on every fold. 10px of padding makes the icon 36px as well.
+
+   Wins over Reddit's padding classes by specificity, so no !important. */
+shreddit-comment > details:not([open]) > summary .uncollapse-icon {
+  padding-block: 10px;
+}

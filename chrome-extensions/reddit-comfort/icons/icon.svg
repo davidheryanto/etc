@@ -1,0 +1,9 @@
+<!-- Source for icons/{16,32,48,128}.png: Reddit's own fold button, a minus in a
+     circle, on its orange. Few and heavy shapes, because the toolbar shows it at 16px.
+     Regenerate:
+     for s in 16 32 48 128; do rsvg-convert -w $s -h $s -o icons/$s.png icons/icon.svg; done -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <rect width="128" height="128" rx="26" fill="#ff4500"/>
+  <circle cx="64" cy="64" r="37" fill="none" stroke="#ffffff" stroke-width="13"/>
+  <path d="M48 64 H80" stroke="#ffffff" stroke-width="13" stroke-linecap="round"/>
+</svg>

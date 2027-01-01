@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "Reddit Comfort",
+  "version": "0.3.1",
+  "description": "Click anywhere on a Reddit comment's text to collapse it and its replies.",
+  "homepage_url": "https://github.com/davidheryanto/etc/tree/main/chrome-extensions/reddit-comfort",
+  "icons": {
+    "16": "icons/16.png",
+    "32": "icons/32.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://www.reddit.com/*"],
+      "css": ["content.css"],
+      "js": ["content.js"],
+      "run_at": "document_end"
+    }
+  ]
+}
